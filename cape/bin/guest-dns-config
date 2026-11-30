@@ -1,0 +1,37 @@
+#!/usr/bin/python3
+"""Prints the dnsmasq config for the guest's DNS (guest_dns.py); the entrypoint saves it.
+
+Without a gateway address there is nothing to listen on, so that is an error. A blocklist that
+cannot be read is not: the guest still gets DNS, with no name blocked, and the reason goes to
+stderr, which is the container's log.
+"""
+
+import os
+import sys
+from collections.abc import Mapping
+from pathlib import Path
+
+# `python3 -I` does not put the script's directory on the path.
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+
+from guest_dns import read_blocklist, render
+
+DEFAULT_BLOCKLIST = "/etc/tartarus/blocked-names.txt"
+
+
+def main(environ: Mapping[str, str]) -> int:
+    gateway = environ.get("GUEST_GATEWAY_IP")
+    if not gateway:
+        sys.stderr.write("guest-dns-config: GUEST_GATEWAY_IP is not set\n")
+        return 1
+
+    def say(message: str) -> None:
+        sys.stderr.write(f"guest-dns-config: {message}\n")
+
+    blocklist = read_blocklist(Path(environ.get("GUEST_DNS_BLOCKLIST", DEFAULT_BLOCKLIST)), say)
+    sys.stdout.write(render(gateway, blocklist, say))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(os.environ))

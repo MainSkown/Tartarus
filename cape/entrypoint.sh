@@ -73,6 +73,13 @@ render_inetsim_config() {
     } >/etc/inetsim/tartarus.conf
 }
 
+# A blocklist that cannot be read leaves the guests with DNS and no blocked name, and says so on
+# stderr; a missing gateway address (a bug) stops the container, as set -e does for anything here.
+render_guest_dns_config() {
+    install -d /etc/tartarus
+    python3 -I /usr/local/lib/tartarus/guest-dns-config >/etc/tartarus/guest-dns.conf
+}
+
 render_cape_guest_network_overrides() {
     local name
     for name in cuckoo routing; do
@@ -155,6 +162,7 @@ install -m 0644 "$TEMPLATES/libvirtd.conf" /etc/libvirt/libvirtd.conf
 # /run is a tmpfs, so the directory of the bus socket (see supervisord.conf) is gone at every start.
 install -d /run/dbus
 render_inetsim_config
+render_guest_dns_config
 render_cape_guest_network_overrides
 grant_qemu_user_kvm_access
 prepare_volumes

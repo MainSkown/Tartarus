@@ -8,7 +8,7 @@ Each analysis runs in a guest VM. The guest sits on a private network inside the
 
 | Route | What the sample can reach | What it cannot reach |
 |---|---|---|
-| `NONE` | Nothing outside. Only the gateway services the run needs, such as the port that sends monitor data to CAPE. | The internet, your network, other guests, Tartarus services. |
+| `NONE` | Nothing outside. The gateway's own services only: the port that sends monitor data to CAPE, and INetSim's DNS and fake servers, which answer every name with the gateway. | The internet, your network, other guests, Tartarus services. |
 | `DROP` | Same as `NONE`: no outside traffic. | Same as `NONE`. |
 | `INETSIM` (default) | A fake internet. INetSim on the gateway answers DNS and common network services, so the sample sees replies. | The real internet, your network, other guests, Tartarus services. |
 | `INTERNET` | The real internet, through this machine's public IP. | Your local and private networks, Docker networks, other guests, Tartarus services. |
@@ -19,6 +19,18 @@ On every route, the rules that the security review checked hold:
 - a guest reaches only its gateway (and, with the fake local network on, its preset's fake hosts), not your LAN, not the host's private networks and not the Tartarus containers (OpenSearch, PostgreSQL, the backend and the guest control service);
 - a guest cannot reach another guest;
 - a guest cannot use an address it made up to get around these rules.
+
+## Names the guests cannot resolve
+
+INetSim answers every name with the gateway. A sample that checks a kill-switch domain, and stops when it
+resolves, would therefore never run its payload. The guests' DNS is a `dnsmasq` on the gateway that answers
+NXDOMAIN for the names in `guest/dns/blocked-names.txt` and their subdomains, on every route, and hands every
+other name to INetSim as before. The file ships with WannaCry's kill-switch domains. One name per line, `#`
+for comments. It is read when the `cape` container starts, so after editing it run
+`docker compose up -d --force-recreate cape`. A line that is not a plain DNS name is skipped, and the
+container's log says which.
+
+If the file cannot be read, the guests still have DNS and no name is blocked; the log says so.
 
 `make verify-isolation GUESTS="lab1 lab5"` checks these rules from inside two real guests. See [the security notes](../security.md#layers) for what was proven.
 

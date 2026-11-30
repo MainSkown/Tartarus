@@ -184,6 +184,8 @@ services:
       - imports:/imports:ro
       # The user's Windows ISOs, read-only: Windows Setup reads one as the guest's CD-ROM.
       - ./data/iso:/data/iso:ro
+      # Names the guests' DNS refuses (NXDOMAIN), read when the container starts.
+      - ./guest/dns/blocked-names.txt:/etc/tartarus/blocked-names.txt:ro
       # Where the control service and the lan-sim daemon exchange fake LAN sessions (see lan-run below).
       - lan-run:/run/lan-sim
     depends_on:

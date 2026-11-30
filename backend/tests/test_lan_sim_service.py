@@ -122,3 +122,8 @@ def test_the_entrypoint_makes_sessions_root_owned_and_the_daemons_directories_th
 @pytest.mark.parametrize("call", ["prepare_lan_sim_directory"])
 def test_the_entrypoint_makes_the_directories_before_it_hands_over_to_supervisord(call):
     assert ENTRYPOINT.index(f"\n{call}\n") < ENTRYPOINT.index("exec setpriv")
+
+
+def test_the_guest_dns_blocklist_is_a_host_file_the_cape_container_reads_but_cannot_change():
+    assert "./guest/dns/blocked-names.txt:/etc/tartarus/blocked-names.txt:ro" in CAPE["volumes"]
+    assert (REPO / "guest" / "dns" / "blocked-names.txt").is_file()

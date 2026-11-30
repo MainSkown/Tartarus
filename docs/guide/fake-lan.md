@@ -108,8 +108,10 @@ the connection.
 There is no SMBv1 file sharing: `net use` over SMBv1 does not work against these hosts.
 
 **WannaCry.** Only the worm component spreads, not the encryptor. It stops if its kill-switch domain
-answers, and `INETSIM` answers every domain, so use the route `NONE` or `DROP`. Those record no PCAP, so
-`capture.pcap` is the record of what it sent.
+resolves and answers. INetSim answers every name, so the guests' DNS refuses the kill-switch names with
+NXDOMAIN on every route (see [safety](safety.md#names-the-guests-cannot-resolve)). Any route works for the
+worm; `INETSIM` also records a PCAP, and `NONE` and `DROP` do not, so `capture.pcap` is the record of what
+a sample sent.
 
 ## What the fake hosts never do
 
