@@ -44,10 +44,13 @@ class Outcome(StrEnum):
 
 @dataclass(frozen=True)
 class SampleFacts:
-    """What the analysis knows about its sample: the upload folder, its name and its processes."""
+    """What the analysis knows about its sample: the upload folder, its name, the file run out of
+    it when it is an archive, and its processes.
+    """
 
     task_id: str | None
     sample_name: str | None
+    archive_entry: str | None
     images: frozenset[str]
 
 
@@ -146,6 +149,7 @@ def sample_facts(report: Mapping[str, Any]) -> SampleFacts:
     return SampleFacts(
         task_id=None if task_id is None else str(task_id),
         sample_name=sample_file_name(report),
+        archive_entry=text_or_none(section(section(report, "info"), "options").get("file")),
         images=images,
     )
 
@@ -179,8 +183,11 @@ def _in_sample_folder(path: str, facts: SampleFacts) -> bool:
     lowered = path.lower()
     if facts.task_id is not None and f"\\temp\\{facts.task_id}\\" in lowered:
         return True
-    return facts.sample_name is not None and lowered.endswith(
-        f"\\temp\\{facts.sample_name.lower()}"
+    # CAPE's zip package extracts straight into %TEMP%, outside the task's upload folder.
+    return any(
+        lowered.endswith("\\temp\\" + name.lower().replace("/", "\\"))
+        for name in (facts.sample_name, facts.archive_entry)
+        if name is not None
     )
 
 

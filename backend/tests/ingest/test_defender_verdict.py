@@ -1,6 +1,8 @@
 from pathlib import Path
 from typing import Any
 
+import pytest
+
 from app.analyses.defender import DefenderStatus, DefenderThreat, DefenderVerdict
 from app.ingest.defender import DefenderNormalizer
 from app.ingest.defender_export import Outcome, Scope
@@ -393,3 +395,25 @@ def test_collapse_matches_paths_case_insensitively() -> None:
     lower = threat(path=EICAR_SAMPLE_PATH.lower())
 
     assert len(collapse_repeated_threats([lower, upper])) == 1
+
+
+@pytest.mark.parametrize(
+    ("entry", "extracted_as"),
+    [("payload.exe", "payload.exe"), ("inner/Payload.exe", r"inner\Payload.exe")],
+)
+def test_the_file_run_from_a_zip_is_the_sample(
+    tmp_path: Path, entry: str, extracted_as: str
+) -> None:
+    extracted = rf"C:\Users\Alice\AppData\Local\Temp\{extracted_as}"
+    detected = event_xml(1116, 300, "2026-10-18T23:34:00Z", detection_data(path=extracted))
+    removed = event_xml(1117, 301, "2026-10-18T23:35:00Z", closing_data(path=extracted))
+    root = write_export(tmp_path, export_xml(detected, removed))
+    report = report_of(EICAR_TASK, EICAR_STARTED, images=())
+    report["info"]["options"] = {"file": entry, "password": "infected"}
+    report["target"]["file"]["name"] = "bundle.zip"
+
+    verdict = defender_verdict(report, context_of(root), process_count=0)
+
+    assert verdict.status is DefenderStatus.REMOVED
+    assert verdict.blocked_before_run is True
+    assert [found.scope for found in verdict.threats] == [Scope.SAMPLE]
