@@ -12,7 +12,8 @@ SHIPPED_PRESETS = Path(__file__).resolve().parents[2] / "guest" / "lan-presets"
 DEFAULT_SUBNET = "192.168.150.0/24"
 
 SHIPPED_OFFSET_RANGES = {
-    "small-office": range(200, 216),
+    "small-office": range(200, 208),
+    "legacy-office": range(208, 216),
     "flat-home": range(216, 232),
     "domain-servers": range(232, 248),
 }
@@ -71,12 +72,12 @@ def mutated(change) -> dict[str, Any]:
 
 
 class TestShippedPresets:
-    def test_the_three_presets_validate_together(self):
+    def test_the_shipped_presets_validate_together(self):
         presets = load_presets(SHIPPED_PRESETS, DEFAULT_SUBNET)
 
         assert {preset.id for preset in presets} == set(SHIPPED_OFFSET_RANGES)
 
-    def test_each_preset_keeps_to_its_own_block_of_sixteen_addresses(self):
+    def test_each_preset_keeps_to_its_own_block_of_addresses(self):
         for preset in load_presets(SHIPPED_PRESETS, DEFAULT_SUBNET):
             for host in preset.hosts:
                 assert host.host_offset in SHIPPED_OFFSET_RANGES[preset.id], host.fqdn
@@ -95,6 +96,16 @@ class TestShippedPresets:
         assert services["dc01.corp.local"] == {"smb", "ldap", "rdp", "winrm"}
         assert services["printer01.corp.local"] == {"ssh"}
         assert {host.host_offset for host in office.hosts} == set(range(200, 206))
+
+    def test_only_the_legacy_office_is_open_to_ms17_010_and_all_of_it_is(self):
+        for preset in load_presets(SHIPPED_PRESETS, DEFAULT_SUBNET):
+            unpatched = [
+                service.options.get("ms17_010", False)
+                for host in preset.hosts
+                for service in host.services
+                if service.kind == "smb"
+            ]
+            assert unpatched and set(unpatched) == {preset.id == "legacy-office"}, preset.id
 
     def test_every_smb_host_has_an_account_and_every_host_a_banner(self):
         for preset in load_presets(SHIPPED_PRESETS, DEFAULT_SUBNET):
@@ -134,6 +145,22 @@ class TestResolution:
             "Administrator",
             "Password1",
         )
+
+    def test_an_smb_service_can_be_marked_open_to_ms17_010(self, tmp_path):
+        preset = mutated(
+            lambda p: p["hosts"][0]["services"][0]["options"].update({"ms17_010": True})
+        )
+
+        (loaded,) = load_presets(write_presets(tmp_path / "presets", preset), DEFAULT_SUBNET)
+
+        assert loaded.hosts[0].services[0].options == {"shares": ["Public"], "ms17_010": True}
+
+    def test_the_ms17_010_mark_is_a_flag(self, tmp_path):
+        preset = mutated(
+            lambda p: p["hosts"][0]["services"][0]["options"].update({"ms17_010": "yes"})
+        )
+
+        assert "ms17_010" in load_error(tmp_path, preset)
 
     def test_presets_come_back_in_file_name_order(self, tmp_path):
         directory = write_presets(

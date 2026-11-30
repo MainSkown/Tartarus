@@ -11,6 +11,8 @@ from datetime import datetime
 from typing import Any
 
 from app.analyses.lan_models import (
+    LanAttack,
+    LanAttackStage,
     LanCredential,
     LanHostSummary,
     LanPresetRef,
@@ -44,6 +46,16 @@ EACH_IS_ONE_ATTEMPT = frozenset(
 )
 
 
+# The daemon's request names (`lan-sim/SCHEMA.md`) that are a stage of a known attack. A new
+# attack is a line here; the screens and the report take its name from the summary.
+ATTACK_REQUESTS: Mapping[str, tuple[str, LanAttackStage]] = {
+    "smb1 ms17-010 check": ("MS17-010", "check"),
+    "smb1 doublepulsar probe": ("MS17-010", "probe"),
+    "smb1 ms17-010 exploit": ("MS17-010", "exploit"),
+}
+ATTACK_STAGES: tuple[LanAttackStage, ...] = ("check", "probe", "exploit")
+
+
 # The source that speaks for a connection when several saw it, best first; capemon's `connect`
 # has no source port to pair with, so it is only kept when no other source has the endpoint.
 CONNECTION_SOURCES = (CAPE_NETWORK_DATASET, SYSMON_DATASET)
@@ -74,6 +86,7 @@ class _Host:
     daemon_ports: set[int] = field(default_factory=set)
     credentials: dict[tuple[str, str, str], _Credential] = field(default_factory=dict)
     files: list[LanWrittenFile] = field(default_factory=list)
+    attacks: dict[str, set[LanAttackStage]] = field(default_factory=dict)
 
     def touch(self, moment: datetime) -> None:
         self.first, self.last = min(self.first, moment), max(self.last, moment)
@@ -205,6 +218,15 @@ def _record(host: _Host, event: Mapping[str, Any], moment: datetime) -> None:
             host.daemon_ports.add(port)
         if action == LOGIN_ATTEMPT.action:
             _record_login(host, event)
+        elif action == SERVICE_REQUEST.action:
+            _record_attack_stage(host, event)
+
+
+def _record_attack_stage(host: _Host, event: Mapping[str, Any]) -> None:
+    request = _text(dig(event, "tartarus", "lan", "request"))
+    if known := ATTACK_REQUESTS.get(request):
+        name, stage = known
+        host.attacks.setdefault(name, set()).add(stage)
 
 
 def _service_of(host: _Host, event: Mapping[str, Any], port: int | None) -> str | None:
@@ -314,6 +336,10 @@ def _host_summary(host: _Host) -> LanHostSummary:
         credentials_more=max(len(credentials) - MAX_CREDENTIALS_PER_HOST, 0),
         files=host.files[:MAX_FILES_PER_HOST],
         files_more=max(len(host.files) - MAX_FILES_PER_HOST, 0),
+        attacks=[
+            LanAttack(name=name, stages=[stage for stage in ATTACK_STAGES if stage in seen])
+            for name, seen in host.attacks.items()
+        ],
         first=host.first,
         last=host.last,
     )

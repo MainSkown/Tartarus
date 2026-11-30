@@ -1,0 +1,21 @@
+title: MS17-010 Vulnerability Check Against A Fake LAN Host
+id: 0b7f2f0e-5a39-4b1e-9a51-3f1f6a7d2c11
+status: experimental
+description: >-
+    The sample asked a host of the fake local network, over SMBv1, whether it is open to MS17-010 (PeekNamedPipe
+    on file id 0). The host is simulated and answered as unpatched.
+author: Tartarus
+date: 2026-11-30
+tags:
+    - attack.lateral-movement
+    - attack.t1210
+logsource:
+    category: lan_service_request
+    product: windows
+detection:
+    selection:
+        RequestName: 'smb1 ms17-010 check'
+    condition: selection
+falsepositives:
+    - A vulnerability scanner, which makes the same check.
+level: medium

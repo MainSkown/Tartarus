@@ -65,6 +65,7 @@ FIREWALL_TIMEOUT_S = 60
 HEARTBEAT_STALE_AFTER_S = 5.0
 # The daemon caps its log at 8 MB plus the closing records; twice that is a log gone wrong.
 EVENTS_FILE = Placement(folder="lansim", name="events.jsonl", limit=16 * 1024 * 1024)
+CAPTURE_FILE = Placement(folder="lansim", name="capture.pcap", limit=16 * 1024 * 1024)
 FIREWALL_MESSAGE_LIMIT = 300
 
 type Answer = tuple[int, dict[str, Any]]
@@ -294,8 +295,9 @@ class LanSessions:
         if self._retract(key, warnings):
             self._await_closed(key, warnings)
         copied, keep_log = self._copy_events(key, task_id, warnings)
+        keep_capture = self._copy_capture(key, task_id, warnings)
         unclosed = self._close_firewall(key)
-        self._delete_leftovers(key, keep_log=keep_log)
+        self._delete_leftovers(key, keep_log=keep_log, keep_capture=keep_capture)
         self._log(f"lan: closed session {key} (events copied: {'yes' if copied else 'no'})")
         if unclosed:
             return 500, {"error": f"the firewall could not close session {key}: {unclosed}"}
@@ -361,6 +363,25 @@ class LanSessions:
             self._log(f"lan: task {task_id} already has {EVENTS_FILE.name}; the first copy stays")
         return placed, False
 
+    def _copy_capture(self, key: str, task_id: int | None, warnings: list[str]) -> bool:
+        """Whether to keep the staged capture, by the same rule as the log's. A session has one
+        only if the guest exchanged bytes with a fake host."""
+        if task_id is None:
+            return False
+        try:
+            place_once(
+                self._layout.capture_file(key), self._settings.storage, task_id, CAPTURE_FILE
+            )
+        except FileNotFoundError:
+            return False
+        except OSError as failed:
+            warnings.append(
+                f"the capture of {key} could not be copied to task {task_id}:"
+                f" {failed.strerror or type(failed).__name__}"
+            )
+            return not isinstance(failed, NotARegularFileError)
+        return False
+
     def _close_firewall(self, key: str) -> str | None:
         try:
             self._firewall.close_session(key)
@@ -368,10 +389,12 @@ class LanSessions:
             return str(unclosed)
         return None
 
-    def _delete_leftovers(self, key: str, *, keep_log: bool) -> None:
+    def _delete_leftovers(self, key: str, *, keep_log: bool, keep_capture: bool = False) -> None:
         leftovers = [self._layout.status_file(key)]
         if not keep_log:
             leftovers.append(self._layout.log_file(key))
+        if not keep_capture:
+            leftovers.append(self._layout.capture_file(key))
         for leftover in leftovers:
             try:
                 leftover.unlink(missing_ok=True)

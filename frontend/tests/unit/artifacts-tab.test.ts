@@ -303,3 +303,20 @@ describe('ArtifactsTab', () => {
     }
   })
 })
+
+describe('ArtifactsTab fake LAN capture', () => {
+  it('has no sub-tab for it when the run kept none', async () => {
+    expect(subTabLabels(await mountTab()).join()).not.toContain('FAKE LAN CAPTURE')
+  })
+
+  it('offers the capture for download under its own sub-tab', async () => {
+    const lan_capture = artifactFixture({ id: 'cap', name: 'capture.pcap', source_process: null, guest_path: null })
+    api.viewsArtifacts.mockResolvedValue({ data: artifactsViewFixture({ lan_capture }) })
+    const wrapper = await mountTab()
+
+    await open(wrapper, 'FAKE LAN CAPTURE (1)')
+
+    expect(visiblePanel(wrapper).text()).toContain('capture.pcap')
+    expect(visiblePanel(wrapper).text()).toContain('IP and TCP headers are reconstructed')
+  })
+})

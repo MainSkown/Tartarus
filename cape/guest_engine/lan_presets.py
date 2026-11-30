@@ -225,6 +225,7 @@ def _options(service: _Reader, kind: str) -> dict[str, Any]:
     options: dict[str, Any] = {}
     if kind == "smb":
         options["shares"] = _shares(reader)
+        options["ms17_010"] = reader.boolean("ms17_010", default=False)
     if kind == "ssh" and (banner := reader.optional_string("banner", rule=SSH_BANNER)):
         options["banner"] = banner
     reader.done()

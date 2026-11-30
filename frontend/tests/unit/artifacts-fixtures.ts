@@ -39,6 +39,7 @@ export function artifactsViewFixture(overrides: Partial<ArtifactsView> = {}): Ar
     ],
     memory_dump: null,
     pcap: null,
+    lan_capture: null,
     screenshots: [],
     configs: [],
     ...overrides,

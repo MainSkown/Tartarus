@@ -118,6 +118,8 @@ class ArtifactsView(ApiModel):
     procdumps: list[Artifact]
     memory_dump: Artifact | None
     pcap: Artifact | None
+    # The raw conversations with the fake hosts.
+    lan_capture: Artifact | None = None
     screenshots: list[Screenshot]
     configs: list[ExtractedConfig]
 

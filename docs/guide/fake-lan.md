@@ -44,6 +44,7 @@ Addresses are the same in every guest: the preset's offset in the guest subnet, 
 |---|---|---|
 | **Small office** (`small-office`) | `corp.local` | `dc01` (domain controller: SMB, LDAP, RDP, WinRM), `fs01` (file server: SMB, RDP, WinRM), `ws01` and `ws02` (workstations: SMB, RDP), `sql01` (SQL server: SMB, MSSQL, RDP, WinRM), `printer01` (printer: SSH) |
 | **Flat home LAN** (`flat-home`) | `home.lan` | `nas` (SMB, SSH), `desktop` (workstation: SMB, RDP), `laptop` (workstation: SMB), `printer` (SSH) |
+| **Legacy office** (`legacy-office`) | `legacy.local` | unpatched Windows 7 and Server 2008 R2 hosts: `dc` and `files` (SMB, RDP), `pc01` and `pc02` (SMB, RDP). Their SMB looks open to MS17-010 (see below) |
 | **Domain with servers** (`domain-servers`) | `lab.internal` | `dc01` and `dc02` (domain controllers: LDAP, SMB, WinRM, RDP), `app01` (SMB, RDP, WinRM), `sql01` (MSSQL, SMB, RDP), `file01` (SMB, RDP), `web01` (RDP, WinRM), `jump01` (RDP, SSH) |
 
 The names above are the short ones; each host's full name is its name with the domain, for example
@@ -66,9 +67,49 @@ Ports are the services' usual ones: 445 (SMB), 3389 (RDP), 5985 (WinRM), 22 (SSH
   shares, so the sample goes on to the next step.
 - **Keep files in memory.** A file the sample writes to a fake share is kept for the length of the run,
   up to 16 MiB per file and 64 MiB in all. What is beyond the cap is not kept, and the log says so. The
-  file is never written to disk and never run.
+  file is never written to disk as a file and never run. Its bytes are also in the
+  [capture](#the-capture), up to the capture's caps.
 - **Cap the flood.** A scan that makes thousands of attempts is logged up to a limit, then counted. The
   report says when the log was cut short.
+
+## The capture
+
+Everything the sample and the fake hosts send each other is saved as `capture.pcap`, under **Artifacts** >
+**FAKE LAN CAPTURE**, on every route. It is the only packet record on `NONE` and `DROP`.
+
+- **Size.** Up to 256 KiB per connection and 8 MiB per run, first come, first kept: a noisy scan or a large
+  file transfer can fill it or be cut.
+- **Headers.** The bytes and their order are real; the IP and TCP headers are reconstructed, so there are no
+  handshakes, retransmissions or unanswered connects. The report has those.
+- **Encryption.** SSH is kept as it went over the wire, encrypted. RDP after its TLS upgrade is kept
+  decrypted, without the TLS handshake.
+- **Secrets.** It holds whatever the sample sent, including passwords and hashes, and the files it wrote to
+  a share. Treat it like the other artifacts: it downloads as a zip with the password `infected`.
+
+## Exploits: MS17-010 (EternalBlue)
+
+Worms such as WannaCry spread over SMBv1. The **Legacy office** hosts speak enough of it to be attacked;
+the hosts of the other presets refuse SMBv1.
+
+A legacy host goes through these steps, and each one is an event, a Sigma alert (T1210) and a line under
+**ATTACKS SEEN** in the Summary:
+
+| Step | What the sample does | What the host answers |
+|---|---|---|
+| Vulnerability check | `PeekNamedPipe` on file id 0 | As an unpatched Windows does |
+| DoublePulsar probe | Asks whether the backdoor is installed | Not installed |
+| Exploit attempt | Sends the EternalBlue message sequence | Never that it worked |
+
+So the attack always stops at the exploit: the fake host is not infected, the payload is never sent to it,
+and nothing the sample sends is run. The conversations are in the [capture](#the-capture). A message the
+sample starts and never finishes, like the exploit's "grooming" packets, is in it only if the sample closes
+the connection.
+
+There is no SMBv1 file sharing: `net use` over SMBv1 does not work against these hosts.
+
+**WannaCry.** Only the worm component spreads, not the encryptor. It stops if its kill-switch domain
+answers, and `INETSIM` answers every domain, so use the route `NONE` or `DROP`. Those record no PCAP, so
+`capture.pcap` is the record of what it sent.
 
 ## What the fake hosts never do
 
@@ -90,9 +131,9 @@ Ports are the services' usual ones: 445 (SMB), 3389 (RDP), 5985 (WinRM), 22 (SSH
 - **Events.** Login attempts, share accesses, file writes and service requests appear in the **network**
   lane. Sweeps and fan-outs (one process reaching many hosts) and credential spraying (one user name tried
   on many hosts) appear as events of their own.
-- **Sigma alerts and ATT&CK.** Eleven rules in `rules/sigma/tartarus/` tag these events with their
+- **Sigma alerts and ATT&CK.** Fourteen rules in `rules/sigma/tartarus/` tag these events with their
   techniques: connections to SMB, RDP, WinRM, SSH and MSSQL (T1021 and T1210), access to an admin share,
-  an executable written to one (T1570), a service created over SMB (T1569.002), credential spraying
+  an executable written to one (T1570), a service created over SMB (T1569.002), the three MS17-010 steps (T1210), credential spraying
   (T1110.003), sweeps (T1046) and fan-outs. The techniques show in the ATT&CK matrix.
 - **Exported report.** The HTML and PDF reports have a **Lateral movement** section, with the same
   information as the Summary.

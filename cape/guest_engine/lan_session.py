@@ -7,6 +7,7 @@ images and uses the standard library only (the precedent is `machine_broker_clie
     <root>/sessions/<key>.json   written by the control service, read by the daemon
     <root>/status/<key>.json     written by the daemon
     <root>/logs/<key>.jsonl      written by the daemon (its schema is `lan-sim/SCHEMA.md`)
+    <root>/logs/<key>.pcap       written by the daemon: raw conversations, if any
     <root>/status/alive          rewritten by the daemon on every poll with the name of its network
                                  namespace; the control service reads its age to tell a running
                                  daemon from a dead one, and the name to tell one in the current
@@ -428,6 +429,9 @@ class Layout:
 
     def log_file(self, key: str) -> Path:
         return self.logs_dir / f"{checked_key(key)}.jsonl"
+
+    def capture_file(self, key: str) -> Path:
+        return self.logs_dir / f"{checked_key(key)}.pcap"
 
     def make_directories(self) -> None:
         for directory in (self.sessions_dir, self.status_dir, self.logs_dir):

@@ -866,6 +866,7 @@ A_LAN_SECTION = {
             "credentials_more": 0,
             "files": [{"path": "\\evil.exe", "share": "ADMIN$", "size": 10, "sha256": "ab" * 32}],
             "files_more": 0,
+            "attacks": [],
             "first": "2026-11-23T12:00:01Z",
             "last": "2026-11-23T12:00:05Z",
         }

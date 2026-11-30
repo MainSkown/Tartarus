@@ -190,3 +190,25 @@ describe('LateralMovementSection hostile text', () => {
     expect(wrapper.get('.lan-credential').text()).toContain(HOSTILE)
   })
 })
+
+describe('LateralMovementSection attacks', () => {
+  it('names each attack on a host and how far it went', () => {
+    const attacks = [
+      { name: 'MS17-010', stages: ['check', 'probe', 'exploit'] as const },
+      { name: 'CVE-2099-0001', stages: ['exploit'] as const },
+    ].map((attack) => ({ name: attack.name, stages: [...attack.stages] }))
+    const wrapper = mountSection(lanSummary({ hosts: [lanHost({ attacks })] }))
+    const rows = wrapper.findAll('.lan-attack__row')
+    expect(rows.map((row) => row.get('.lan-attack__name').text())).toEqual(['MS17-010', 'CVE-2099-0001'])
+    expect(rows[0]!.findAll('.lan-attack__stage').map((stage) => stage.text())).toEqual([
+      expect.stringContaining('vulnerability check'),
+      expect.stringContaining('backdoor probe'),
+      expect.stringContaining('exploit attempt'),
+    ])
+  })
+
+  it.each([[[]], [undefined]])('has no attack block for a host nobody attacked (%s)', (attacks) => {
+    const wrapper = mountSection(lanSummary({ hosts: [lanHost({ attacks })] }))
+    expect(wrapper.find('.lan-attack').exists()).toBe(false)
+  })
+})

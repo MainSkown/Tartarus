@@ -16,6 +16,7 @@ from impacket import nt_errors, spnego
 
 from lan_sim import ntlm
 from lan_sim.service import Connection
+from lan_sim.services import smb1
 from lan_sim.services import smb_messages as messages
 from lan_sim.services.smb_files import FileHandler, PipeOverflowError
 from lan_sim.services.smb_pipes import PipeContext
@@ -172,6 +173,9 @@ class _Connection:
         elif offered.offers_smb2_002:
             self.dialect = DIALECT_2_0_2
             body = self._negotiate_body(DIALECT_2_0_2, salt=None)
+        elif self.connection.service.options.get("ms17_010") and smb1.DIALECT in offered.dialects:
+            await smb1.Smb1Conversation(self.connection).run(frame, offered.dialects)
+            return False
         else:
             await self.connection.write(frame_message(smb1_negotiate_refusal()))
             return False
@@ -483,7 +487,9 @@ class SmbService:
         self._states = states or SmbStates()
 
     async def serve(self, connection: Connection) -> None:
-        """Speaks SMB2/3 on `connection`: negotiate, NTLM session setup, shares and pipes."""
+        """Speaks SMB2/3 on `connection`: negotiate, NTLM session setup, shares and pipes. A host
+        marked `ms17_010` also takes an SMBv1 client as far as that attack goes.
+        """
         state = self._states.host(connection.session.key, connection.host.fqdn)
         try:
             await _Connection(connection, state).run()

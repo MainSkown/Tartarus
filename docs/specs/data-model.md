@@ -575,7 +575,7 @@ a skipped line moves no other id. No event has `process.command_line`: no proces
   (distinct hosts), `related.hosts` (FQDNs), `related.ip`, `related.events` (the contacts' events, at most 50),
   the process when attributable, `destination.port` (sweep) or `user.name` (spray), and the time of its first contact.
 
-**`summary.lan`** (`app/analyses/lan_summary.py`, shape in `lan_models.py`) is built once, by the final ingest, from the
+**`summary.lan`** (`app/analyses/lan_summary.py`, shape in `lan_models.py`) lists per host, as `attacks`, each known attack it saw by name with its stages (`check`, `probe`, `exploit`, in that order). It is built once, by the final ingest, from the
 events it just built (the flagged `cape-network` flows and the `lan-sim` log events; the derived sweeps restate contacts
 and are not read). It is absent from the stored summary of a run that did not ask for a preset, so its section is hidden.
 With a preset it is always there: `hosts: []` when the sample did nothing on the LAN, and also (with the lookup warning in

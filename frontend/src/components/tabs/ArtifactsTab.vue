@@ -10,7 +10,7 @@ import ViewState from '@/components/ViewState.vue'
 import { useAnalysisView } from '@/composables/use-analysis-view'
 import { t } from '@/i18n'
 
-type SubTabKey = 'dropped' | 'payloads' | 'dumps' | 'memory' | 'registry' | 'iocs'
+type SubTabKey = 'dropped' | 'payloads' | 'dumps' | 'capture' | 'memory' | 'registry' | 'iocs'
 
 const props = defineProps<{ analysis: AnalysisRead }>()
 
@@ -36,6 +36,8 @@ const subTabs = computed<{ key: SubTabKey; label: string; count: number | undefi
   { key: 'memory', label: t('artifacts.tabs.memory'), count: memoryCount.value },
   { key: 'registry', label: t('artifacts.tabs.registry'), count: registryCount.value },
   { key: 'iocs', label: t('artifacts.tabs.iocs'), count: iocCount.value },
+  // Only a run whose sample talked to a fake host has one.
+  ...(data.value?.lan_capture ? [{ key: 'capture' as const, label: t('artifacts.tabs.lanCapture'), count: 1 }] : []),
 ])
 
 function tabLabel(tab: { label: string; count: number | undefined }): string {
@@ -137,6 +139,20 @@ const noDumps = computed(() => data.value?.procdumps.length === 0)
     </div>
 
     <div
+      v-if="data?.lan_capture"
+      v-show="active === 'capture'"
+      class="artifact-panel"
+    >
+      <p class="artifact-note text-mono text-gray">
+        {{ t('artifacts.lanCaptureNote') }}
+      </p>
+      <ArtifactTable
+        :analysis-id="analysis.id"
+        :artifacts="[data.lan_capture]"
+      />
+    </div>
+
+    <div
       v-if="opened.has('memory') || loadMemoryAtOnce"
       v-show="active === 'memory'"
       class="artifact-panel"
@@ -189,5 +205,10 @@ const noDumps = computed(() => data.value?.procdumps.length === 0)
 
 .artifact-panel {
   min-width: 0;
+}
+
+.artifact-note {
+  margin: 0 0 var(--spacing-sm);
+  font-size: 0.75rem;
 }
 </style>

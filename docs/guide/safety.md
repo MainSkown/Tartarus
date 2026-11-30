@@ -22,7 +22,7 @@ On every route, the rules that the security review checked hold:
 
 `make verify-isolation GUESTS="lab1 lab5"` checks these rules from inside two real guests. See [the security notes](../security.md#layers) for what was proven.
 
-Every packet is recorded in the PCAP, whichever route you use.
+The `INETSIM` and `INTERNET` routes record every packet in a PCAP. `NONE` and `DROP` record **no PCAP**.
 
 ## The internet route
 

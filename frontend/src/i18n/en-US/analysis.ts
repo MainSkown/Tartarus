@@ -162,6 +162,12 @@ export default {
         refused: 'refused',
         more: '{count} more credential not listed | {count} more credentials not listed',
       },
+      attacks: {
+        label: 'ATTACKS SEEN',
+        check: 'vulnerability check',
+        probe: 'backdoor probe',
+        exploit: 'exploit attempt',
+      },
       files: {
         label: 'FILES WRITTEN',
         share: 'share {share}',

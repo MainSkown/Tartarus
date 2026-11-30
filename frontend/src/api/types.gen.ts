@@ -418,6 +418,7 @@ export type ArtifactsView = {
     procdumps: Array<Artifact>;
     memory_dump: Artifact | null;
     pcap: Artifact | null;
+    lan_capture: Artifact | null;
     /**
      * Screenshots
      */
@@ -1945,6 +1946,24 @@ export type JsonValue = string | number | number | boolean | Array<JsonValue> | 
 } | null;
 
 /**
+ * LanAttack
+ *
+ * An attack the host recognised, by name, and the stages of it that were seen, in order.
+ */
+export type LanAttack = {
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Stages
+     */
+    stages: Array<LanAttackStage>;
+};
+
+export type LanAttackStage = 'check' | 'probe' | 'exploit';
+
+/**
  * LanCredential
  *
  * One (user, domain, mechanism) the sample tried on a host.
@@ -2039,6 +2058,10 @@ export type LanHostSummary = {
      * Files More
      */
     files_more?: number;
+    /**
+     * Attacks
+     */
+    attacks?: Array<LanAttack>;
     /**
      * First
      */

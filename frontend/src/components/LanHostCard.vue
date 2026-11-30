@@ -29,6 +29,36 @@ function attemptsText(count: number): string {
       {{ t('analysis.summary.lan.firstLast', { first: formatTimestamp(host.first), last: formatTimestamp(host.last) }) }}
     </p>
 
+    <section
+      v-if="host.attacks?.length"
+      class="lan-host__block lan-attack"
+    >
+      <h4 class="lan-host__label text-mono">
+        {{ t('analysis.summary.lan.attacks.label') }}
+      </h4>
+      <ul class="lan-host__list">
+        <li
+          v-for="attack in host.attacks"
+          :key="attack.name"
+          class="lan-attack__row text-mono"
+        >
+          <span class="lan-attack__name">{{ attack.name }}</span>
+          <span
+            v-for="stage in attack.stages"
+            :key="stage"
+            class="lan-attack__stage"
+          >
+            <q-icon
+              name="warning"
+              size="14px"
+              aria-hidden="true"
+            />
+            <span>{{ t(`analysis.summary.lan.attacks.${stage}`) }}</span>
+          </span>
+        </li>
+      </ul>
+    </section>
+
     <section class="lan-host__block">
       <h4 class="lan-host__label text-mono">
         {{ t('analysis.summary.lan.services.label') }}
@@ -309,6 +339,29 @@ function attemptsText(count: number): string {
   font-size: 0.8rem;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.lan-attack__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-xs) var(--spacing-md);
+  min-width: 0;
+  padding-left: var(--spacing-sm);
+  border-left: 2px solid var(--border-primary);
+  font-size: 0.8rem;
+}
+
+.lan-attack__name {
+  font-weight: bold;
+  overflow-wrap: anywhere;
+}
+
+.lan-attack__stage {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-xs);
+  color: var(--status-high);
 }
 
 .lan-host__more {

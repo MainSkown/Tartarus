@@ -867,3 +867,31 @@ def test_no_thread_or_task_is_left_after_a_session_with_connections(tmp_path):
 
     asyncio.run(body())
     assert threading.active_count() == 1
+
+
+# --- the capture of raw conversations ----------------------------------------------------------
+
+
+@scenario
+async def test_every_services_conversation_is_kept_in_the_sessions_capture(world):
+    spec = session()
+    await world.open(spec)
+
+    banner = await talk(address_of(spec), source=GUEST_A, send=b"login Administrator\n")
+    await world.settle("task-1")
+
+    capture = world.layout.capture_file("task-1").read_bytes()
+    assert b"login Administrator\n" in capture
+    assert all(line in capture for line in banner.splitlines(keepends=True))
+
+
+@scenario
+async def test_a_connection_that_carries_nothing_leaves_no_capture(world):
+    spec = session(hosts=[host(kind="silent")])
+    await world.open(spec)
+
+    _, writer = await asyncio.open_connection(*address_of(spec), local_addr=(GUEST_A, 0))
+    writer.close()
+    await world.settle("task-1")
+
+    assert not world.layout.capture_file("task-1").exists()

@@ -81,6 +81,26 @@ def test_the_shared_directory_is_a_tmpfs_volume_so_no_session_outlives_its_conta
     assert "size=" in options["driver_opts"]["o"]
 
 
+def lan_sim_limit_mib(name: str) -> int:
+    limits = (REPO / "lan-sim" / "lan_sim" / "limits.py").read_text()
+    found = re.search(rf"{name}: int = (\d+) \* MIB", limits)
+    assert found, name
+    return int(found[1])
+
+
+def test_the_shared_volume_holds_a_full_log_and_capture_for_every_guest_at_once():
+    most_guests = 5
+    options = COMPOSE["volumes"]["lan-run"]["driver_opts"]["o"]
+    size = re.search(r"size=(\d+)m", options)
+    assert size
+    per_session = lan_sim_limit_mib("max_log_bytes_per_session") + lan_sim_limit_mib(
+        "max_capture_bytes_per_session"
+    )
+
+    # A quarter spare for session and status files and a log whose copy failed and was kept.
+    assert int(size[1]) >= most_guests * per_session * 5 / 4
+
+
 def test_cape_mounts_the_same_volume_where_the_daemon_does():
     assert f"lan-run:{SHARED_DIRECTORY}" in CAPE["volumes"]
 

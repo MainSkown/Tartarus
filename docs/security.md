@@ -38,7 +38,7 @@ seven findings and what was done about each are recorded there.
 
 The security-critical code has had these automated reviews and real-stack proofs (`verify-isolation`, `verify-cape-hardening`, `e2e`), and no
 audit by an outside party yet. The files to audit first are `cape/guest_engine/firewall.py`, `cape/bin/guest-firewall`,
-`backend/app/browser_guard.py`, `cape/bin/keep-secrets`, `cape/bin/machine_broker_logic.py` and `cape/guest_engine/egress.py`. The audit's scope includes the fake local network: `cape/guest_engine/lan_firewall.py`, `cape/bin/lan_logic.py` and `lan-sim/`, the fake-host container that parses a sample's traffic.
+`backend/app/browser_guard.py`, `cape/bin/keep-secrets`, `cape/bin/machine_broker_logic.py` and `cape/guest_engine/egress.py`. The audit's scope includes the fake local network: `cape/guest_engine/lan_firewall.py`, `cape/bin/lan_logic.py` and `lan-sim/`, the fake-host container that parses a sample's traffic, including the SMBv1 an MS17-010 attack speaks and the raw capture of every conversation, which holds the sample's passwords and the files it wrote, capped at 8 MiB a session.
 
 ## Accepted risks
 

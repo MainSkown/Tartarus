@@ -28,6 +28,7 @@ from lan_session import (
     write_heartbeat,
     write_status,
 )
+from lan_sim.capture import SessionCapture
 from lan_sim.clock import Clock, SystemClock
 from lan_sim.events import Endpoint
 from lan_sim.limits import Limits
@@ -68,6 +69,7 @@ class _Listener:
 class _ActiveSession:
     spec: SessionSpec
     log: SessionLog
+    capture: SessionCapture
     signature: Signature
     endpoints: list[Address] = field(default_factory=list)
     tasks: set[asyncio.Task[None]] = field(default_factory=set)
@@ -247,7 +249,9 @@ class Daemon:
             self._fail(key, signature, problem)
             return
         sink = FileSink(self._layout.log_file(key))
-        active = _ActiveSession(spec, SessionLog(key, sink, self._clock, self._limits), signature)
+        capture = SessionCapture(self._layout.capture_file(key), self._clock, self._limits)
+        log = SessionLog(key, sink, self._clock, self._limits)
+        active = _ActiveSession(spec, log, capture, signature)
         self._sessions[key] = active
         self._by_guest[spec.guest_address] = active
         try:
@@ -316,6 +320,7 @@ class Daemon:
         await self._release_listeners(active)
         await self._tell_services_session_closed(key)
         active.log.close()
+        active.capture.close()
         self._write_status(key, SessionStatus("closed"))
         self._logger.info("session %s closed", key)
 
@@ -369,6 +374,7 @@ class Daemon:
                 log=session.log.connection_log(host.fqdn, service.kind, source, destination),
                 clock=self._clock,
                 limits=self._limits,
+                keep_bytes=session.capture.connection(source, destination),
             )
             await self._run_connection(session, connection)
         finally:

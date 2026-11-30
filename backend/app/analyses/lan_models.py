@@ -3,8 +3,11 @@ without importing the ingest.
 """
 
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel
+
+type LanAttackStage = Literal["check", "probe", "exploit"]
 
 
 class LanPresetRef(BaseModel):
@@ -49,6 +52,13 @@ class LanWrittenFile(BaseModel):
     sha256: str | None
 
 
+class LanAttack(BaseModel):
+    """An attack the host recognised, by name, and the stages of it that were seen, in order."""
+
+    name: str
+    stages: list[LanAttackStage]
+
+
 class LanHostSummary(BaseModel):
     fqdn: str
     address: str
@@ -58,6 +68,7 @@ class LanHostSummary(BaseModel):
     credentials_more: int = 0
     files: list[LanWrittenFile]
     files_more: int = 0
+    attacks: list[LanAttack] = []
     first: datetime
     last: datetime
 

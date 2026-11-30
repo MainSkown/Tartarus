@@ -2,7 +2,8 @@
 
 A service never opens a file, touches the network or starts a process. It reads from its
 `Connection`, writes to it, and reports what it saw through `connection.log`. The connection
-enforces the byte cap and the idle timeout on every read and write, so a service cannot forget to.
+enforces the byte cap and the idle timeout on every read and write, and keeps what passed in the
+session's capture, so a service cannot forget to.
 """
 
 import asyncio
@@ -10,6 +11,7 @@ from dataclasses import dataclass, field
 from typing import Any, Protocol, runtime_checkable
 
 from lan_session import HostSpec, ServiceSpec, SessionSpec
+from lan_sim.capture import Keep
 from lan_sim.clock import Clock
 from lan_sim.events import Endpoint
 from lan_sim.limits import Limits
@@ -65,6 +67,8 @@ class Connection:
     log: ConnectionLog
     clock: Clock
     limits: Limits
+    # `keep(payload, inbound)` adds bytes to the session's capture of raw conversations.
+    keep_bytes: Keep | None = None
     bytes_in: int = 0
     bytes_out: int = 0
     _read_budget: int = field(init=False, repr=False)
@@ -94,7 +98,7 @@ class Connection:
             raise ValueError("size must be positive")
         size = min(size, self._remaining_read_budget())
         data = await self._guarded(self.reader.read(size))
-        self.bytes_in += len(data)
+        self._received(data)
         return data
 
     async def read_exactly(self, size: int) -> bytes:
@@ -105,9 +109,9 @@ class Connection:
         try:
             data = await self._guarded(self.reader.readexactly(size))
         except asyncio.IncompleteReadError as error:
-            self.bytes_in += len(error.partial)
+            self._received(error.partial)
             raise PeerClosed("the peer closed before the bytes arrived") from error
-        self.bytes_in += len(data)
+        self._received(data)
         return data
 
     async def read_until(self, separator: bytes, max_bytes: int) -> bytes:
@@ -116,11 +120,11 @@ class Connection:
         try:
             data = await self._guarded(self.reader.readuntil(separator))
         except asyncio.IncompleteReadError as error:
-            self.bytes_in += len(error.partial)
+            self._received(error.partial)
             raise PeerClosed("the peer closed before the separator arrived") from error
         except asyncio.LimitOverrunError as error:
             raise ReadCapExceeded("no separator within the connection's read cap") from error
-        self.bytes_in += len(data)
+        self._received(data)
         if len(data) > min(max_bytes, budget):
             raise ReadCapExceeded(f"{len(data)} bytes before the separator, over the cap")
         return data
@@ -131,6 +135,15 @@ class Connection:
         self.writer.write(data)
         await self._guarded(self.writer.drain())
         self.bytes_out += len(data)
+        self._keep(data, inbound=False)
+
+    def _received(self, data: bytes) -> None:
+        self.bytes_in += len(data)
+        self._keep(data, inbound=True)
+
+    def _keep(self, payload: bytes, *, inbound: bool) -> None:
+        if payload and self.keep_bytes is not None:
+            self.keep_bytes(payload, inbound)
 
     def _remaining_read_budget(self) -> int:
         remaining = self._read_budget - self.bytes_in

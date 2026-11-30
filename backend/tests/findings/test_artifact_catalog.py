@@ -233,3 +233,22 @@ def test_the_download_name_is_a_plain_file_name() -> None:
     assert download_name('..\\..\\evil"\r\nname.exe') == "evil___name.exe"
     assert download_name('we"ird\r\nname') == "we_ird__name"
     assert download_name("") == "sample"
+
+
+def test_the_fake_lan_capture_is_a_downloadable_artifact(
+    report: dict[str, Any], analysis_dir: Path
+) -> None:
+    put_file(analysis_dir, "lansim/capture.pcap", b"attack-bytes")
+
+    catalog = build_catalog(report, analysis_dir)
+
+    capture = catalog.view.lan_capture
+    assert capture is not None
+    assert (capture.name, capture.size, capture.downloadable) == ("capture.pcap", 12, True)
+    assert catalog.files[capture.id].name == "capture.pcap"
+
+
+def test_there_is_no_fake_lan_capture_without_the_file(
+    report: dict[str, Any], analysis_dir: Path
+) -> None:
+    assert build_catalog(report, analysis_dir).view.lan_capture is None

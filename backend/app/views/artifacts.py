@@ -24,6 +24,7 @@ logger = logging.getLogger(__name__)
 REPORT_PATH = Path("reports") / "report.json"
 PCAP_FILE = "dump.pcap"
 MEMORY_DUMP_FILE = "memory.dmp"
+LAN_CAPTURE_FILE = "lansim/capture.pcap"
 SCREENSHOT_DIRECTORY = "shots"
 SCREENSHOT_MEDIA_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg"}
 SMALL_SCREENSHOT_SUFFIX = "_small"
@@ -41,6 +42,7 @@ class ArtifactKind(StrEnum):
     CONFIG = "config"
     MEMORY_DUMP = "memory_dump"
     PCAP = "pcap"
+    LAN_CAPTURE = "lan_capture"
 
 
 @dataclass(frozen=True)
@@ -140,6 +142,7 @@ def build_catalog(report: Mapping[str, Any] | None, directory: Path | None) -> C
         procdumps=procdumps,
         memory_dump=builder.fixed_file(ArtifactKind.MEMORY_DUMP, MEMORY_DUMP_FILE),
         pcap=pcap,
+        lan_capture=builder.fixed_file(ArtifactKind.LAN_CAPTURE, LAN_CAPTURE_FILE),
         screenshots=builder.screenshots,
         configs=builder.configs(mapping_list(cape.get("configs"))),
     )
@@ -211,9 +214,10 @@ class _CatalogBuilder:
         found = self._inside(file_name)
         if found is None:
             return None
+        name = Path(file_name).name
         artifact = Artifact(
             id=self._next_id(kind, file_name),
-            name=file_name,
+            name=name,
             size=found.stat().st_size,
             sha256=sha256,
             md5=None,
@@ -224,7 +228,7 @@ class _CatalogBuilder:
             guest_path=None,
             downloadable=True,
         )
-        self.files[artifact.id] = ArtifactFile(found, file_name)
+        self.files[artifact.id] = ArtifactFile(found, name)
         return artifact
 
     def configs(self, entries: list[Mapping[str, Any]]) -> list[ExtractedConfig]:

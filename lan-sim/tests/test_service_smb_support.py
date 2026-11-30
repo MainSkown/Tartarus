@@ -45,6 +45,7 @@ class SmbWorld:
         tmp_path,
         *,
         shares=(),
+        options=None,
         accounts=((USER, PASSWORD),),
         smb_implementation=None,
         **limits,
@@ -53,7 +54,7 @@ class SmbWorld:
         self.layout = Layout(tmp_path / "root")
         self.layout.make_directories()
         self.port = free_port(HOST_ADDRESS)
-        options = {"shares": list(shares)} if shares else {}
+        options = {**({"shares": list(shares)} if shares else {}), **(options or {})}
         service = ServiceSpec("smb", self.port, options)
         self.host = HostSpec(FQDN, HOST_ADDRESS, "Windows Server 2019", accounts, (service,))
         self.daemon = Daemon(

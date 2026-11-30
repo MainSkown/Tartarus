@@ -128,6 +128,27 @@ LAN_RULES = {
         ("T1021", "T1210"),
         ("Lateral Movement",),
     ),
+    "lan_ms17_010_check": Expected(
+        "0b7f2f0e-5a39-4b1e-9a51-3f1f6a7d2c11",
+        "lan_service_request",
+        "medium",
+        ("T1210",),
+        ("Lateral Movement",),
+    ),
+    "lan_doublepulsar_probe": Expected(
+        "6d2c9a47-1e0b-4f6a-8d33-9b4a5c7e8f20",
+        "lan_service_request",
+        "high",
+        ("T1210",),
+        ("Lateral Movement",),
+    ),
+    "lan_ms17_010_exploit": Expected(
+        "a41d8c63-72f5-4c0e-b9d4-1e6f3a2b7d85",
+        "lan_service_request",
+        "critical",
+        ("T1210",),
+        ("Lateral Movement",),
+    ),
 }
 CONNECTION_PORTS = {
     "lan_connect_smb": [445],
@@ -380,6 +401,22 @@ def test_a_service_created_over_smb_raises_the_service_rule(
     events = events_of(tmp_path, log=[service_request()])
 
     assert fired(rules, events) == {"lan_service_created_over_smb"}
+
+
+@pytest.mark.parametrize(
+    ("name", "rule"),
+    [
+        ("smb1 ms17-010 check", "lan_ms17_010_check"),
+        ("smb1 doublepulsar probe", "lan_doublepulsar_probe"),
+        ("smb1 ms17-010 exploit", "lan_ms17_010_exploit"),
+    ],
+)
+def test_each_step_of_an_ms17_010_attack_raises_its_own_rule(
+    rules: dict[str, Rule], tmp_path: Path, name: str, rule: str
+) -> None:
+    events = events_of(tmp_path, log=[service_request(name=name, detail="")])
+
+    assert fired(rules, events) == {rule}
 
 
 @pytest.mark.parametrize("name", ["svcctl StartService", "svcctl DeleteService", "srvsvc bind"])

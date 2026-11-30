@@ -18,6 +18,12 @@ milestone was built is in [docs/history](docs/history/README.md).
 - Lateral movement in the results: a **FAKE LAN HOST** badge and filter in the Network tab, a Lateral movement section
   in the Summary and in the HTML and PDF reports, `summary.lan` in the analysis summary, derived sweep, fan-out and
   credential-spray events, and eleven Sigma rules tagged to ATT&CK (T1021, T1210, T1570, T1569.002, T1110.003 and T1046).
+- A **Legacy office** preset whose hosts look open to MS17-010: they speak enough SMBv1 to be checked and attacked,
+  never report that the exploit worked, and run nothing. The vulnerability check, the DoublePulsar probe and the
+  exploit attempt are events with three Sigma rules (T1210), a line in the Lateral movement section and the exported
+  report.
+- A raw capture of every conversation with the fake hosts, on every route, as a download under Artifacts. The
+  fake LAN's shared tmpfs grows from 64 MiB to 128 MiB to hold it.
 - `GET /api/lan-presets` lists the presets, and `POST /api/analyses` takes `lan_preset` in its options.
 - Known limits of the fake local network: no `wmiexec` and no `sc.exe` against the fake hosts; single-label names do
   not resolve; NetBIOS and LLMNR are not answered; the fake hosts share one MAC address and answer with TTL 128; the
@@ -36,6 +42,9 @@ milestone was built is in [docs/history](docs/history/README.md).
   through another program, such as a DLL or a script.
 
 ### Fixed
+
+- Defender's verdict no longer says "clean" when Defender removed the file run out of a zip submission.
+- The safety guide no longer says every route records a PCAP: `NONE` and `DROP` record none.
 
 - A Windows 10 guest no longer ends its build or clone with an open `WinStore.App` window in the clean
   snapshot. The snapshot step now lets the guest idle first and runs the quiet pass after it, and the

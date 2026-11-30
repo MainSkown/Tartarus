@@ -456,3 +456,24 @@ def test_a_capemon_connect_to_another_port_is_not_covered_by_a_flow() -> None:
 
 def test_a_connection_flagged_for_an_address_outside_the_preset_is_not_a_lan_attempt() -> None:
     assert attempts([sysmon_row("192.168.150.1", 445, 50001)]) == 0
+
+
+def test_an_attack_is_listed_by_name_with_its_stages_in_order_once_each(tmp_path: Path) -> None:
+    names = [
+        "smb1 ms17-010 exploit",
+        "smb1 ms17-010 check",
+        "smb1 doublepulsar probe",
+        "smb1 ms17-010 check",
+        "svcctl CreateService",
+    ]
+
+    summary = summarise(tmp_path, [service_request(name=name) for name in names])
+
+    [attack] = host_of(summary, "fs01.corp.local").attacks
+    assert (attack.name, attack.stages) == ("MS17-010", ["check", "probe", "exploit"])
+
+
+def test_a_host_nobody_attacked_lists_no_attack(tmp_path: Path) -> None:
+    summary = summarise(tmp_path, [service_request()])
+
+    assert host_of(summary, "fs01.corp.local").attacks == []

@@ -233,6 +233,12 @@ def stack(tmp_path):
     return Stack(tmp_path)
 
 
+def attacked(stack: Stack, content: bytes = b"pcap bytes") -> Path:
+    stack.open()
+    stack.layout.capture_file("analysis-7").write_bytes(content)
+    return stack.events_file().with_name("capture.pcap")
+
+
 def nothing_is_left(stack: Stack, key: str = "analysis-7") -> None:
     assert session_keys(stack.layout) == []
     assert key not in stack.firewall.ledger
@@ -692,6 +698,37 @@ def test_closing_removes_the_session_file_the_staged_log_and_the_status_and_the_
     nothing_is_left(stack)
     assert list(stack.layout.logs_dir.iterdir()) == []
     assert stack.firewall.commands("lan-close") == [("lan-close", "analysis-7")]
+
+
+def test_closing_copies_the_capture_beside_the_events_and_removes_the_staged_one(stack):
+    copy = attacked(stack)
+
+    assert stack.sessions.close("analysis-7", 7) == (200, {"copied": True})
+
+    assert copy.read_bytes() == b"pcap bytes"
+    assert stat.S_IMODE(copy.stat().st_mode) == 0o644
+    assert list(stack.layout.logs_dir.iterdir()) == []
+
+
+def test_a_session_that_kept_nothing_has_no_capture_and_says_nothing_of_it(stack):
+    status, body = close_after_open(stack)
+
+    assert (status, body) == (200, {"copied": True})
+    assert not stack.events_file().with_name("capture.pcap").exists()
+
+
+def test_a_link_in_place_of_the_capture_is_reported_and_not_followed(stack, tmp_path):
+    stack.open()
+    secret = tmp_path / "secret"
+    secret.write_text("not for the analysis folder")
+    stack.layout.capture_file("analysis-7").symlink_to(secret)
+
+    status, body = stack.sessions.close("analysis-7", 7)
+
+    assert status == 200
+    assert any("capture" in warning for warning in body["warnings"])
+    assert not stack.events_file().with_name("capture.pcap").exists()
+    assert list(stack.layout.logs_dir.iterdir()) == []
 
 
 def test_closing_without_a_task_id_copies_nothing_and_still_cleans_up(stack):

@@ -14,6 +14,9 @@ licence, copied unmodified) and `../custom/` (yours).
 | `lan_admin_share_access.yml` | medium | The sample connects to `ADMIN$`, `C$` or `IPC$` on a fake host (T1021.002). |
 | `lan_executable_written_to_admin_share.yml` | high | An `.exe`, `.dll`, `.bat` or `.ps1` is written to `ADMIN$` or `C$` on a fake host (T1570, T1021.002). |
 | `lan_service_created_over_smb.yml` | high | `svcctl CreateService` against a fake host, the PsExec way (T1569.002, T1021.002). |
+| `lan_ms17_010_check.yml` | medium | The MS17-010 vulnerability check against an unpatched fake host (T1210). |
+| `lan_doublepulsar_probe.yml` | high | The DoublePulsar backdoor probe (T1210). |
+| `lan_ms17_010_exploit.yml` | critical | The EternalBlue message sequence (T1210). |
 | `lan_credential_spray.yml` | high | One user name is tried on many fake hosts, from the derived `lan-credential-spray` event (T1110.003). |
 | `lan_sweep.yml` | medium | One process contacts many fake hosts on one port, from the derived `lan-sweep` event (T1046). |
 | `lan_fan_out.yml` | medium | One process reaches many fake hosts over several services, from the derived `lan-fan-out` event (T1021, T1210). |

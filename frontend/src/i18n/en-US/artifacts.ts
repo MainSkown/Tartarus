@@ -3,11 +3,13 @@ export default {
     droppedFiles: 'DROPPED FILES',
     payloadsAndConfigs: 'PAYLOADS & CONFIGS',
     processDumps: 'PROCESS DUMPS',
+    lanCapture: 'FAKE LAN CAPTURE',
     memory: 'MEMORY',
     registry: 'REGISTRY',
     iocs: 'IOCs',
     withCount: '{label} ({count})',
   },
+  lanCaptureNote: 'What the sample and the fake hosts sent each other. IP and TCP headers are reconstructed.',
   empty: {
     droppedFiles: 'no files were dropped',
     payloadsAndConfigs: 'no payloads or configs were extracted',

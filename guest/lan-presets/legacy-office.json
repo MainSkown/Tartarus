@@ -1,0 +1,116 @@
+{
+  "id": "legacy-office",
+  "name": "Legacy office",
+  "description": "Unpatched Windows 7 and Server 2008 R2 hosts that look open to MS17-010 (EternalBlue).",
+  "domain": "legacy.local",
+  "hosts": [
+    {
+      "fqdn": "dc.legacy.local",
+      "host_offset": 208,
+      "role": "domain-controller",
+      "os_banner": "Windows Server 2008 R2 Standard 7601 Service Pack 1",
+      "accounts": [
+        {
+          "user": "Administrator",
+          "password": "Password1"
+        }
+      ],
+      "services": [
+        {
+          "kind": "smb",
+          "port": 445,
+          "options": {
+            "ms17_010": true
+          }
+        },
+        {
+          "kind": "rdp",
+          "port": 3389,
+          "options": {}
+        }
+      ]
+    },
+    {
+      "fqdn": "files.legacy.local",
+      "host_offset": 209,
+      "role": "file-server",
+      "os_banner": "Windows Server 2008 R2 Standard 7601 Service Pack 1",
+      "accounts": [
+        {
+          "user": "Administrator",
+          "password": "Password1"
+        }
+      ],
+      "services": [
+        {
+          "kind": "smb",
+          "port": 445,
+          "options": {
+            "shares": [
+              "Public",
+              "Archive"
+            ],
+            "ms17_010": true
+          }
+        },
+        {
+          "kind": "rdp",
+          "port": 3389,
+          "options": {}
+        }
+      ]
+    },
+    {
+      "fqdn": "pc01.legacy.local",
+      "host_offset": 210,
+      "role": "workstation",
+      "os_banner": "Windows 7 Professional 7601 Service Pack 1",
+      "accounts": [
+        {
+          "user": "Administrator",
+          "password": "Password1"
+        }
+      ],
+      "services": [
+        {
+          "kind": "smb",
+          "port": 445,
+          "options": {
+            "ms17_010": true
+          }
+        },
+        {
+          "kind": "rdp",
+          "port": 3389,
+          "options": {}
+        }
+      ]
+    },
+    {
+      "fqdn": "pc02.legacy.local",
+      "host_offset": 211,
+      "role": "workstation",
+      "os_banner": "Windows 7 Professional 7601 Service Pack 1",
+      "accounts": [
+        {
+          "user": "Administrator",
+          "password": "Password1"
+        }
+      ],
+      "services": [
+        {
+          "kind": "smb",
+          "port": 445,
+          "options": {
+            "ms17_010": true
+          }
+        },
+        {
+          "kind": "rdp",
+          "port": 3389,
+          "options": {}
+        }
+      ]
+    }
+  ]
+}

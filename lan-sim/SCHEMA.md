@@ -124,8 +124,29 @@ backslash (`\dir\file`; the share root is `\`). All strings are cleaned and capp
 | `service-request` | `svcctl bind` | an RPC bind that asks for authentication the service cannot give (packet integrity or privacy, which is what `sc.exe` sends) | `detail` is `authenticated bind refused: type <n>, level <n>`; the pipe name leads the name, so a refused bind on `srvsvc` is `srvsvc bind` |
 | `service-request` | `malformed-smb` | the connection ended because of bytes that are not SMB, NTLM or DCERPC | `detail` is the parser's reason |
 
+### SMBv1 on a host marked `ms17_010`
+
+| `type` | `name` / `operation` | When | Fields |
+|---|---|---|---|
+| `share-access` | `tree-connect` | a tree connect to `IPC$` | `share` `IPC$`, `path` empty |
+| `service-request` | `smb1 ms17-010 check` | `PeekNamedPipe` on file id 0 | `detail` says what was answered |
+| `service-request` | `smb1 doublepulsar probe` | a `TRANS2 SESSION_SETUP` | `detail` says what was answered |
+| `service-request` | `smb1 ms17-010 exploit` | an NT transaction continued as `TRANSACTION2_SECONDARY` | `detail` says it was not answered |
+
+Each `service-request` of these is written once per connection. The SMBv1 login is accepted without
+checking and writes no `login-attempt`: there is nothing behind it to read.
+
 No service is ever started and no file ever reaches the host; `StartService` and the writes are
 records of what the client asked for.
+
+## The capture
+
+Beside the log, `logs/<session key>.pcap` holds what passed over every service's connections: linktype
+raw IPv4, with real addresses, ports, order and bytes and made-up headers. At most 256 KiB per connection
+and 8 MiB per session (`limits.py`), first come, first kept; created only when a byte is kept. `Connection`
+fills it, so a service has nothing to do. What a service reads after upgrading to TLS is plaintext; SSH is
+ciphertext. Bytes still unread when a connection ends are not in it. The control service copies it to the
+analysis folder as `lansim/capture.pcap`.
 
 ## What reaches the log, in order
 

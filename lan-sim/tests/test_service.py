@@ -288,3 +288,46 @@ def test_a_read_of_nothing_is_a_programming_error():
             await connection.read(0)
 
     run(scenario())
+
+
+def kept_by(connection):
+    """Records what the connection hands to the capture, as (inbound, bytes)."""
+    kept = []
+    connection.keep_bytes = lambda payload, inbound: kept.append((inbound, payload))
+    return kept
+
+
+def test_what_is_read_and_written_is_handed_to_the_capture():
+    async def scenario():
+        connection = make(b"abcdefline\nrest")
+        kept = kept_by(connection)
+        await connection.read(3)
+        await connection.read_exactly(3)
+        await connection.read_until(b"\n", 64)
+        await connection.write(b"reply")
+        return kept
+
+    assert run(scenario()) == [(True, b"abc"), (True, b"def"), (True, b"line\n"), (False, b"reply")]
+
+
+def test_a_message_the_peer_cut_short_is_kept_as_far_as_it_came():
+    async def scenario():
+        connection = make(b"abc")
+        kept = kept_by(connection)
+        with pytest.raises(PeerClosed):
+            await connection.read_exactly(10)
+        return kept
+
+    assert run(scenario()) == [(True, b"abc")]
+
+
+def test_nothing_is_kept_of_an_end_of_stream_or_a_write_that_failed():
+    async def scenario():
+        connection = make(b"", writer=FakeWriter(drain_error=ConnectionResetError()))
+        kept = kept_by(connection)
+        await connection.read(10)
+        with pytest.raises(PeerClosed):
+            await connection.write(b"never arrived")
+        return kept
+
+    assert run(scenario()) == []

@@ -46,7 +46,7 @@ name starts with a dot is ignored.
 ```
 
 The shipped presets are the examples: `guest/lan-presets/small-office.json`, `flat-home.json` and
-`domain-servers.json`.
+`domain-servers.json`; `legacy-office.json` shows the `ms17_010` option.
 
 ### Fields
 
@@ -64,7 +64,7 @@ The shipped presets are the examples: `guest/lan-presets/small-office.json`, `fl
 | `hosts[].services` | yes | A non-empty list of `{kind, port, options}` |
 | `services[].kind` | yes | One of `smb`, `rdp`, `winrm`, `ssh`, `ldap`, `mssql` |
 | `services[].port` | yes | 1 to 65535; one service per port on a host |
-| `services[].options` | no | `smb`: `shares`, a list of share names (`A-Za-z0-9`, space, `_`, `.`, `$` and `-`; up to 80 characters). `ADMIN$`, `C$` and `IPC$` are implied and must not be listed. `ssh`: `banner`, printable ASCII up to 200 characters |
+| `services[].options` | no | `smb`: `shares`, a list of share names (`A-Za-z0-9`, space, `_`, `.`, `$` and `-`; up to 80 characters). `ADMIN$`, `C$` and `IPC$` are implied and must not be listed. `ms17_010`: `true` makes the host speak enough SMBv1 to look open to MS17-010 (off by default). `ssh`: `banner`, printable ASCII up to 200 characters |
 
 No other key is accepted: an unknown field name fails the load. The loader is
 `cape/guest_engine/lan_presets.py`; read it when a rule here and the error you get disagree.

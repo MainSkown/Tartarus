@@ -436,3 +436,15 @@ def test_hostile_credentials_and_paths_are_escaped() -> None:
     assert "script" not in page.tags
     assert "&lt;script&gt;alert(1)&lt;/script&gt;" in html
     assert page.text.count(SCRIPT) == 2
+
+
+def test_the_section_says_how_far_each_attack_on_a_host_went() -> None:
+    lan = make_lan_section()
+    lan["hosts"][0]["attacks"] = [
+        {"name": "MS17-010", "stages": ["check", "exploit"]},
+        {"name": "CVE-2099-0001", "stages": ["probe"]},
+    ]
+
+    text = lan_page(lan).text
+    assert "MS17-010: vulnerability check, exploit attempt." in text
+    assert "CVE-2099-0001: backdoor probe." in text

@@ -172,6 +172,7 @@ export const ARTIFACTS_VIEW: ArtifactsView = {
   procdumps: [],
   memory_dump: null,
   pcap: null,
+  lan_capture: null,
   screenshots: [
     { n: 1, name: '0001.jpg', size: 47581 },
     { n: 2, name: '0002.jpg', size: 46918 },

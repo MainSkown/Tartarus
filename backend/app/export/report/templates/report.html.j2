@@ -234,6 +234,9 @@ abbr { text-decoration: none; cursor: help; }
 {%- endif %}
 {%- for host in model.lateral_movement.hosts %}
 <h3>{{ host.fqdn }} <span class="meta">{{ host.address }} &middot; {{ host.role }} &middot; {{ host.first|clock }} to {{ host.last|clock }}</span></h3>
+{%- for attack in host.attacks %}
+<p>{{ attack.name }}: {% for stage in attack.stages %}{{ {"check": "vulnerability check", "probe": "backdoor probe", "exploit": "exploit attempt"}[stage] }}{{ ", " if not loop.last }}{% endfor %}.</p>
+{%- endfor %}
 {%- if host.services %}
 <div class="table-wrap"><table class="t-lan-services">
 <thead><tr><th>Service</th><th>Port</th><th>Attempts</th><th>First</th><th>Last</th></tr></thead>
