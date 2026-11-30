@@ -29,7 +29,7 @@ import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 
 from analysis_files import Placement, place_once
 
@@ -69,6 +69,15 @@ CAPTURE_FILE = Placement(folder="lansim", name="capture.pcap", limit=16 * 1024 *
 FIREWALL_MESSAGE_LIMIT = 300
 
 type Answer = tuple[int, dict[str, Any]]
+CREATED = 201
+
+
+class Announcements(Protocol):
+    """What a session needs of the fake hosts' ARP announcements (bin/lan_arp.py)."""
+
+    def start(self, key: str, guest_address: str, host_addresses: Sequence[str]) -> None: ...
+
+    def stop(self, key: str) -> None: ...
 
 
 class FirewallError(RuntimeError):
@@ -132,7 +141,9 @@ class LanSessions:
         wall_clock: Callable[[], float] = time.time,
         log: Callable[[str], None] = lambda _message: None,
         network_namespace: Callable[[], str] = network_namespace,
+        announcements: Announcements | None = None,
     ) -> None:
+        self._announcements = announcements
         self._settings = settings
         self._layout = settings.layout
         self._guest_address = guest_address
@@ -217,7 +228,10 @@ class LanSessions:
                     publish_session(self._layout, spec)
             except Exception as error:  # noqa: BLE001 - fail closed on anything
                 return self._abandon(key, _explain(error), redact)
-        return self._answer_when_listening(key, guest, preset.id, redact)
+        answer = self._answer_when_listening(key, guest, preset.id, redact)
+        if answer[0] == CREATED and self._announcements is not None:
+            self._announcements.start(key, address, [target.address for target in session.targets])
+        return answer
 
     def _preset(self, preset_id: str) -> Preset:
         found = next((p for p in self._load_presets() if p.id == preset_id), None)
@@ -265,7 +279,7 @@ class LanSessions:
         if status.state == "failed":
             return self._abandon(key, status.error or "the daemon failed the session", redact)
         self._log(f"lan: opened session {key} for {guest} ({preset_id})")
-        return 201, {"key": key}
+        return CREATED, {"key": key}
 
     def _abandon(self, key: str, why: str, redact: Callable[[str], str]) -> Answer:
         problems = self._tear_down(key)
@@ -292,6 +306,8 @@ class LanSessions:
         """Retract, wait for the daemon, copy the log, close the firewall, clean up: each step is
         tried whatever happened before, and only the firewall's failure is an error."""
         warnings: list[str] = []
+        if self._announcements is not None:
+            self._announcements.stop(key)
         if self._retract(key, warnings):
             self._await_closed(key, warnings)
         copied, keep_log = self._copy_events(key, task_id, warnings)

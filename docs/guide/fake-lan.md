@@ -69,6 +69,12 @@ Ports are the services' usual ones: 445 (SMB), 3389 (RDP), 5985 (WinRM), 22 (SSH
   up to 16 MiB per file and 64 MiB in all. What is beyond the cap is not kept, and the log says so. The
   file is never written to disk as a file and never run. Its bytes are also in the
   [capture](#the-capture), up to the capture's caps.
+- **Fill the guest's neighbor table.** While a session is open, each fake host sends the guest an ARP
+  request every 20 seconds. Windows answers it and remembers the host, so `arp -a` in the guest lists the
+  preset's hosts as dynamic entries, as on a real LAN, before the sample asks for anyone. A sample that reads
+  the table to choose its targets finds them. The requests go to the guest's own MAC address, never to the
+  broadcast address, so another guest never sees them. If the control service restarts during a run, the
+  requests stop until the next run's session opens.
 - **Cap the flood.** A scan that makes thousands of attempts is logged up to a limit, then counted. The
   report says when the log was cut short.
 

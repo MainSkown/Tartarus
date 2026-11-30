@@ -161,6 +161,22 @@ class FakeDaemon:
         write_status(self.layout, key, SessionStatus("closed"))
 
 
+class FakeAnnouncements:
+    """Stands in for lan_arp.ArpAnnouncements: what was started, and what stopped."""
+
+    def __init__(self) -> None:
+        self.running: dict[str, tuple[str, tuple[str, ...]]] = {}
+        self.history: list[str] = []
+
+    def start(self, key, guest_address, host_addresses):
+        self.running[key] = (guest_address, tuple(host_addresses))
+        self.history.append(f"start {key}")
+
+    def stop(self, key):
+        self.running.pop(key, None)
+        self.history.append(f"stop {key}")
+
+
 class Stack:
     def __init__(self, tmp_path: Path) -> None:
         self.layout = Layout(tmp_path / "lan-sim")
@@ -176,6 +192,8 @@ class Stack:
         self.firewall = FakeFirewall(self)
         self.lines: list[str] = []
         self.order: list[str] = []
+        self.announcements = FakeAnnouncements()
+        self.announcing_at_firewall_close: list[bool] = []
         self.sessions = lan_logic.LanSessions(
             lan_logic.LanSettings(
                 layout=self.layout,
@@ -191,6 +209,7 @@ class Stack:
             wall_clock=lambda: self.wall_now,
             log=self.lines.append,
             network_namespace=lambda: OWN_NAMESPACE,
+            announcements=self.announcements,
         )
 
     def add_preset(self, preset: dict) -> None:
@@ -206,6 +225,7 @@ class Stack:
         self.daemon.react()
 
     def at_firewall_close(self, key: str) -> None:
+        self.announcing_at_firewall_close.append(bool(self.announcements.running))
         events = self.storage / "analyses" / "7" / "lansim" / "events.jsonl"
         self.order.append(f"firewall-close(events copied: {events.exists()})")
 
@@ -1030,3 +1050,53 @@ def test_the_session_reaches_the_firewall_as_json_on_a_real_file_the_program_can
 
     assert json.loads(seen["stdin"]) == {"key": "analysis-7"}
     assert seen["fileno"] > 2
+
+
+# --- the fake hosts announce themselves to the guest ----------------------------------------------
+
+
+def test_an_opened_session_starts_announcing_its_hosts_to_its_guest(stack):
+    status, _ = stack.open()
+
+    assert status == 201
+    guest, hosts = stack.announcements.running["analysis-7"]
+    assert guest == GUESTS["lab1"]
+    assert hosts == ("192.168.150.200", "192.168.150.201")
+
+
+def test_a_session_that_failed_to_open_announces_nothing(stack):
+    stack.daemon.opens = "failed"
+
+    status, _ = stack.open()
+
+    assert status == 503
+    assert stack.announcements.running == {}
+    assert stack.announcements.history == []
+
+
+def test_a_session_that_timed_out_opening_announces_nothing(stack):
+    stack.daemon.opens = "silent"
+
+    status, _ = stack.open()
+
+    assert status == 503
+    assert stack.announcements.history == []
+
+
+def test_closing_a_session_stops_its_announcements_before_the_firewall_closes(stack):
+    stack.open()
+
+    stack.sessions.close("analysis-7", 7)
+
+    assert stack.announcements.running == {}
+    assert stack.announcing_at_firewall_close == [False]
+
+
+def test_a_close_that_cannot_reach_the_firewall_still_stops_the_announcements(stack):
+    stack.open()
+    stack.firewall.fail["lan-close"] = CommandResult(1, "", "guest-firewall: busy")
+
+    status, _ = stack.sessions.close("analysis-7", 7)
+
+    assert status == 500
+    assert stack.announcements.running == {}

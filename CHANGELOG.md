@@ -22,6 +22,9 @@ milestone was built is in [docs/history](docs/history/README.md).
   never report that the exploit worked, and run nothing. The vulnerability check, the DoublePulsar probe and the
   exploit attempt are events with three Sigma rules (T1210), a line in the Lateral movement section and the exported
   report.
+- The fake hosts fill the guest's neighbor table: while a session is open each one sends the guest an ARP request every
+  20 seconds, so `arp -a` lists them as a real LAN's would. Before, the table held only the gateway until the sample
+  contacted a host, and a sample that reads it to pick targets found none.
 - Guests show an internet connection instead of "No Internet": INetSim answers Windows' connectivity probes
   (`/connecttest.txt`, `/ncsi.txt` and `dns.msftncsi.com`) as Microsoft's servers do. A guest still reaches only the gateway.
 - Kill-switch domains return NXDOMAIN: the guests' DNS is now a `dnsmasq` in front of INetSim that refuses the names in

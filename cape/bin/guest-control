@@ -47,6 +47,7 @@ import control_http  # noqa: E402
 from analysis_files import STORAGE_DIRECTORY  # noqa: E402
 from control_http import HttpError, Request, Route  # noqa: E402
 from finish_logic import TASK_ID_NOT_DIGITS, finish_response, parse_task_id  # noqa: E402
+from lan_arp import ArpAnnouncements  # noqa: E402
 from lan_logic import LanSessions, LanSettings  # noqa: E402
 from memory_logic import (  # noqa: E402
     IMAGE_REJECTED,
@@ -63,6 +64,7 @@ from guest_engine.config import EngineConfig  # noqa: E402
 from guest_engine.errors import Conflict, GuestNotFound, InvalidParameters  # noqa: E402
 from guest_engine.lan_session import DEFAULT_ROOT, KEY, Layout  # noqa: E402
 from guest_engine.protocol import GuestEngine  # noqa: E402
+from guest_engine.registration import INTERFACE as GUEST_BRIDGE  # noqa: E402
 from guest_engine.selftest import ChecksFailed, SampleBuildFailed  # noqa: E402
 
 SERVICE = "guest-control"
@@ -146,10 +148,14 @@ def lan_in_container(engine: GuestEngine, environ: Mapping[str, str]) -> LanSess
         storage=STORAGE_DIRECTORY,
         firewall_command=["python3", "-I", os.path.join(SCRIPT_DIRECTORY, "guest-firewall")],
     )
+    def log(message: str) -> None:
+        control_http.log(SERVICE, message)
+
     return LanSessions(
         settings,
         lambda guest: engine.guest_address(guest)["ip"],
-        log=lambda message: control_http.log(SERVICE, message),
+        log=log,
+        announcements=ArpAnnouncements(GUEST_BRIDGE, log=log),
     )
 
 
