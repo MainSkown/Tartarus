@@ -63,6 +63,7 @@ grant_qemu_user_kvm_access() {
 
 render_inetsim_config() {
     local fake_host_names
+    install -m 0644 "$TEMPLATES"/inetsim/*.txt /var/lib/inetsim/http/fakefiles/
     # A dns_static line INetSim refuses stops all of its services, so a helper that fails outright
     # leaves the fake hosts without names instead of INetSim without a start.
     fake_host_names=$(python3 -I /usr/local/lib/tartarus/lan-dns-static) || fake_host_names=

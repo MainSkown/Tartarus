@@ -20,6 +20,11 @@ On every route, the rules that the security review checked hold:
 - a guest cannot reach another guest;
 - a guest cannot use an address it made up to get around these rules.
 
+## What Windows shows
+
+A guest's network icon says it has internet: INetSim answers Windows' connectivity checks the way Microsoft's
+servers do. That is only what Windows is told. The sample still reaches the gateway and nothing else.
+
 ## Names the guests cannot resolve
 
 INetSim answers every name with the gateway. A sample that checks a kill-switch domain, and stops when it

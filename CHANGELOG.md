@@ -22,6 +22,8 @@ milestone was built is in [docs/history](docs/history/README.md).
   never report that the exploit worked, and run nothing. The vulnerability check, the DoublePulsar probe and the
   exploit attempt are events with three Sigma rules (T1210), a line in the Lateral movement section and the exported
   report.
+- Guests show an internet connection instead of "No Internet": INetSim answers Windows' connectivity probes
+  (`/connecttest.txt`, `/ncsi.txt` and `dns.msftncsi.com`) as Microsoft's servers do. A guest still reaches only the gateway.
 - Kill-switch domains return NXDOMAIN: the guests' DNS is now a `dnsmasq` in front of INetSim that refuses the names in
   `guest/dns/blocked-names.txt` (WannaCry's two, to start) on every route. Before, INetSim resolved them and a worm that
   stops when they resolve never ran its payload. INetSim's own DNS moved to port 5353, which guests cannot reach.
