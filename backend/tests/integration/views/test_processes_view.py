@@ -97,6 +97,39 @@ async def test_a_process_without_detections_has_no_severity(view_stack: ViewStac
     assert found["ppid"] == 4
 
 
+async def test_the_parent_is_found_when_an_earlier_record_of_the_process_names_none(
+    view_stack: ViewStack,
+) -> None:
+    created = process_fields(
+        view_stack, 7778, "late.exe", "2026-10-13T12:12:41.700Z", parent_pid=BENIGN_PID
+    )
+    unparented = {key: value for key, value in created.items() if key != "parent"}
+    await index_extra_events(
+        view_stack,
+        [
+            synthetic_event(
+                "late-1",
+                "2026-10-13T12:12:41.699Z",
+                "image-loaded",
+                "process",
+                process=unparented,
+            ),
+            synthetic_event(
+                "late-2",
+                "2026-10-13T12:12:41.700Z",
+                "process-created",
+                "process",
+                process=created,
+            ),
+        ],
+    )
+
+    [root] = (await processes(view_stack))["roots"]
+    found = next(node for node in root["children"] if node["pid"] == 7778)
+
+    assert found["ppid"] == BENIGN_PID
+
+
 async def test_network_hosts_come_from_events_attributed_to_the_process(
     view_stack: ViewStack,
 ) -> None:

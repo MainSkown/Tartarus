@@ -64,17 +64,21 @@ def _entity(entity_id: str) -> dict[str, Any]:
     return {"term": {"process.entity_id": entity_id}}
 
 
+def _earliest(source_field: str) -> dict[str, Any]:
+    return {"top_hits": {"size": 1, "sort": TIME_ORDER, "_source": {"includes": [source_field]}}}
+
+
 def _process_aggregations() -> dict[str, Any]:
     return {
         "by_process": {
             "terms": {"field": "process.entity_id", "size": MAX_PROCESSES},
             "aggs": {
-                "record": {
-                    "top_hits": {
-                        "size": 1,
-                        "sort": TIME_ORDER,
-                        "_source": {"includes": ["process"]},
-                    }
+                "record": _earliest("process"),
+                # Sysmon can stamp an image load before the creation it belongs to, and only the
+                # creation names the parent.
+                "parented": {
+                    "filter": {"exists": {"field": "process.parent.pid"}},
+                    "aggs": {"record": _earliest("process.parent.pid")},
                 },
                 "ended": {
                     "filter": {"term": {"event.action": TERMINATED}},
@@ -172,6 +176,7 @@ def _bucket_keys(bucket: Mapping[str, Any]) -> list[str]:
 
 def _summary(bucket: Mapping[str, Any], detections: Mapping[str, DetectionStats]) -> ProcessSummary:
     record: Source = bucket["record"]["hits"]["hits"][0]["_source"].get("process", {})
+    parented = bucket["parented"]["record"]["hits"]["hits"]
     # The bucket key is lowercased by the field's normaliser; the document keeps its spelling.
     entity_id = text_at(record, "entity_id") or str(bucket["key"])
     stats = detections.get(entity_id)
@@ -180,7 +185,7 @@ def _summary(bucket: Mapping[str, Any], detections: Mapping[str, DetectionStats]
     return ProcessSummary(
         entity_id=entity_id,
         pid=int_at(record, "pid") or 0,
-        ppid=int_at(record, "parent", "pid"),
+        ppid=int_at(parented[0]["_source"], "process", "parent", "pid") if parented else None,
         name=text_at(record, "name"),
         executable=text_at(record, "executable"),
         command_line=text_at(record, "command_line"),

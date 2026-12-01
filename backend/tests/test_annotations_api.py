@@ -56,6 +56,7 @@ def process_bucket(pid: int) -> dict[str, Any]:
                 ]
             }
         },
+        "parented": {"record": {"hits": {"hits": []}}},
         "ended": {"at": {}},
         "lanes": empty,
         "injected": {"targets": empty},

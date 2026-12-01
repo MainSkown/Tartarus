@@ -61,6 +61,8 @@ milestone was built is in [docs/history](docs/history/README.md).
   background, so a worm that spreads from its service was missing from the process tree and its fake-LAN events named
   no process. The analysis also no longer ends early while only that service is running: once the sample starts a
   service, the run lasts to its timeout.
+- The process tree no longer shows a process as having no parent when Sysmon stamped its first image load or
+  registry write before its creation.
 - Defender's verdict no longer says "clean" when Defender removed the file run out of a zip submission.
 - The safety guide no longer says every route records a PCAP: `NONE` and `DROP` record none.
 
