@@ -10,49 +10,22 @@ from tests.ingest.reports import call
 from tests.ingest.sysmon_cases import (
     BENIGN,
     CMD,
+    DROPPED,
+    SERVICES,
     SVCHOST,
+    TIME,
     analysis_with,
     context_of,
     event_xml,
     guid,
     monitored,
     report_with,
+    started,
 )
 
-TIME = "2026-10-18 20:43:50.000"
-SERVICES = "C:\\Windows\\System32\\services.exe"
 EXPLORER = "C:\\Windows\\explorer.exe"
-DROPPED = "C:\\ProgramData\\abc\\worker.exe"
 SAMPLE_PID = 500
 SERVICE_PID = 900
-
-
-def started(  # noqa: PLR0913 - one argument per field of the Sysmon event a test varies
-    record_id: int,
-    *,
-    pid: int,
-    guid_number: int,
-    command_line: str,
-    image: str = DROPPED,
-    parent: str = SERVICES,
-    parent_pid: int = 650,
-    parent_guid: int = 99,
-) -> str:
-    return event_xml(
-        1,
-        record_id,
-        TIME,
-        {
-            "UtcTime": TIME,
-            "ProcessGuid": guid(guid_number),
-            "ProcessId": pid,
-            "Image": image,
-            "CommandLine": command_line,
-            "ParentProcessGuid": guid(parent_guid),
-            "ParentProcessId": parent_pid,
-            "ParentImage": parent,
-        },
-    )
 
 
 def connected(record_id: int, *, pid: int, guid_number: int, image: str = DROPPED) -> str:

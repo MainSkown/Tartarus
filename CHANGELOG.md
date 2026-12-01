@@ -61,6 +61,9 @@ milestone was built is in [docs/history](docs/history/README.md).
   background, so a worm that spreads from its service was missing from the process tree and its fake-LAN events named
   no process. The analysis also no longer ends early while only that service is running: once the sample starts a
   service, the run lasts to its timeout.
+- The live view now shows the processes capemon does not monitor, such as what a service the sample installed starts.
+  They used to appear only after the run, because Sysmon was exported once at the end; the host now follows Sysmon's
+  process creations and terminations (not its other events) while the run lasts.
 - The process tree no longer shows a process as having no parent when Sysmon stamped its first image load or
   registry write before its creation.
 - Defender's verdict no longer says "clean" when Defender removed the file run out of a zip submission.

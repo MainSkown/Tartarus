@@ -20,7 +20,7 @@ from typing import Any
 from app.ingest.capemon_calls import calls_in_sequence_order, read_processes
 from app.ingest.capemon_rules import created_children
 from app.ingest.clock import analysis_clock_offset
-from app.ingest.ecs import EventFactory, SourceRecord, truncate
+from app.ingest.ecs import EventFactory, Phase, SourceRecord, truncate
 from app.ingest.protocol import IngestContext
 from app.ingest.reading import sample_file_name
 from app.ingest.sysmon_mapping import MAPPERS, SERVICE_EVENTS, user_section
@@ -57,12 +57,25 @@ class SysmonNormalizer:
     `dropped` counts what the last `normalise` call left out, by reason (`cape-tooling`,
     `windows-background`, `monitor-artefact`, `sysmon-service`, `unmapped-event`); it is complete
     once the iterator is exhausted, and belongs to one ingest at a time.
+
+    The live front-end (`app.ingest.live_sysmon`) runs the same code over the file the guest
+    appends during the run: `export` names it, `phase` marks the events, and `clock_offset` is
+    the live clock capemon's events already got, in place of one derived from a finished report.
     """
 
     source = SOURCE
 
-    def __init__(self) -> None:
+    def __init__(
+        self,
+        *,
+        export: tuple[str, ...] = EXPORT,
+        phase: Phase = "final",
+        clock_offset: timedelta | None = None,
+    ) -> None:
         self.dropped: Counter[str] = Counter()
+        self._export = export
+        self._phase: Phase = phase
+        self._clock_offset = clock_offset
 
     def normalise(
         self, report: Mapping[str, Any], context: IngestContext
@@ -71,8 +84,12 @@ class SysmonNormalizer:
         self.dropped = dropped
         if context.analysis_dir is None:
             return
-        path = context.analysis_dir.joinpath(*EXPORT)
-        offset = analysis_clock_offset(report, context)
+        path = context.analysis_dir.joinpath(*self._export)
+        offset = (
+            analysis_clock_offset(report, context)
+            if self._clock_offset is None
+            else self._clock_offset
+        )
         processes = read_processes(report, offset)
         calls = calls_in_sequence_order(processes, offset, context.started_at)
         sample = SampleProcesses(
@@ -86,7 +103,9 @@ class SysmonNormalizer:
             key=lambda item: (item.moment, item.position),
         )
         resolver = ProcessResolver(sample, ledger, context.analysis_id)
-        factory = EventFactory(context, source=SOURCE, source_file=SOURCE_FILE, module=SOURCE)
+        factory = EventFactory(
+            context, source=SOURCE, source_file=SOURCE_FILE, module=SOURCE, phase=self._phase
+        )
         for item in kept:
             if (built := _build(factory, resolver, item)) is None:
                 dropped[UNMAPPED] += 1

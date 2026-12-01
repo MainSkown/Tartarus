@@ -8,11 +8,13 @@ from app.ingest.capemon_rules import (
     PROCESS_CREATING_APIS,
     DerivationRun,
     created_child_pid,
+    created_children,
     derive,
 )
 from app.ingest.clock import calibrated_offset, parse_clock
 from app.ingest.ecs import EventFactory, ProcessIdentity
 from app.ingest.protocol import IngestContext
+from app.ingest.sysmon_services import registered_commands
 from app.live.bson_log import CallRecord, EnvironRecord, LogRecord, ProcessRecord
 
 Event = dict[str, Any]
@@ -48,11 +50,26 @@ class LiveCapemon:
         self._names: dict[int | None, str | None] = {}
         self._run = DerivationRun()
         self._awaiting_child: dict[int, list[Call]] = {}
+        self._noise_calls: dict[int, list[Mapping[str, Any]]] = {}
+        self._knowledge_version = 0
 
     @property
     def clock_offset(self) -> timedelta | None:
         """What is added to the guest clock; `None` until a process record has been seen."""
         return self._offset
+
+    @property
+    def knowledge_version(self) -> int:
+        """Changes whenever `monitored_report()` would."""
+        return self._knowledge_version
+
+    def monitored_report(self) -> dict[str, Any]:
+        """The processes seen so far and their process-creating and service-registering calls."""
+        processes = [
+            {**entry, "calls": list(self._noise_calls.get(pid, ()))}
+            for pid, entry in self._entries.items()
+        ]
+        return {"behavior": {"processes": processes}}
 
     def update(self, file_key: str, records: Iterable[LogRecord]) -> list[Event]:
         calls: list[CallRecord] = []
@@ -75,6 +92,7 @@ class LiveCapemon:
             self._learn_process(file_key, record)
         elif isinstance(record, EnvironRecord) and (pid := self._pid_of_file.get(file_key)):
             self._entries[pid]["environ"] = record.values
+            self._knowledge_version += 1
             self._remember_identity(pid)
 
     def _learn_process(self, file_key: str, record: ProcessRecord) -> None:
@@ -95,6 +113,7 @@ class LiveCapemon:
             "module_path": record.module_path,
             "first_seen": record.first_seen_text,
         }
+        self._knowledge_version += 1
         self._remember_identity(record.pid)
 
     def _remember_identity(self, pid: int) -> None:
@@ -116,6 +135,9 @@ class LiveCapemon:
         )
         if call is None:
             return []
+        if _decides_what_is_background(call):
+            self._noise_calls.setdefault(pid, []).append(call.raw)
+            self._knowledge_version += 1
         if (child_pid := self._unseen_child(call)) is not None:
             self._awaiting_child.setdefault(child_pid, []).append(call)
             return [api_event(self._factory, call, self._context.analysis_id)]
@@ -141,6 +163,10 @@ class LiveCapemon:
                         derived_event(self._factory, call, derived, self._context.analysis_id)
                     )
         return events
+
+
+def _decides_what_is_background(call: Call) -> bool:
+    return bool(created_children([call]) or registered_commands([call]))
 
 
 def _call_document(record: CallRecord) -> Mapping[str, Any]:

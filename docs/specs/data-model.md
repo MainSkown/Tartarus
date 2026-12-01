@@ -194,9 +194,11 @@ becomes in the event document.
 | Volatility3 findings (malfind, hollowprocesses), from `memory/` | n/a | `memory-finding`, and a detection `injection-detected` / `hollowing-detected`, `rule.ruleset: volatility` | memory |
 | Fake-LAN daemon log `lansim/events.jsonl`: `login-attempt`, `share-access`, `file-write`, `service-request`, `aggregate` | n/a | `lan-login-attempt`, `lan-share-access`, `lan-file-write`, `lan-service-request`, `lan-aggregate`; derived `lan-sweep`, `lan-fan-out`, `lan-credential-spray` | network |
 
-The Sysmon rows are final-phase sources: the guest's Sysmon log is exported at the end of the run to
-`sysmon/sysmon.xml`, and there is no live forwarder, so these events arrive with the final report, never in the
-live stream (decided 2026-10-17). Which Sysmon events are kept, and how, is [`sysmon`](#sysmon-sysmonsysmonxml).
+The Sysmon rows are final-phase sources, except process creation and termination (EID 1, 5): the guest's Sysmon
+log is exported at the end of the run to `sysmon/sysmon.xml`, so every other Sysmon event arrives with the final
+report, never in the live stream (decided 2026-10-17). The two process events are also followed during the run
+(decided 2026-12-01, see "Live process events" under Sysmon), so the live process tree shows processes capemon does
+not monitor. Which Sysmon events are kept, and how, is [`sysmon`](#sysmon-sysmonsysmonxml).
 
 "Derived" means the raw API call stays in the `api` lane, and the backend also emits a
 higher-level event in the semantic lane. That derived event links back through
@@ -452,6 +454,13 @@ streaming parse per pass, never the whole log in memory. `event.module: sysmon`,
   never a seed), and their descendants. Everything else is dropped (`cape-tooling` or `windows-background`), so a
   sample that never ran leaves no Sysmon event and one that ran while capemon was blind is still seen. Only a report
   that names no sample keeps everything but the tooling.
+- **Live process events** (`app/ingest/live_sysmon.py`). During the run the `event_logs` auxiliary appends each new
+  EID 1 and 5 record to `live/sysmon.xml` (see [CAPE integration](cape-integration.md#event-logs-module)), and the live
+  collector runs the same normaliser over that file on every poll, with a report built from what capemon has logged so
+  far (its processes and the calls the rules above need: process creation and service registration). The noise rules
+  are therefore the final ingest's, and a record judged background before capemon had logged its parent is judged
+  again on the next poll. The events are `phase: live`; the final ingest replaces them with its own. Only
+  these two event types are live: network, file, registry and the rest still come with the final report.
 - **Duplicates with capemon** are not removed here. Both sources emit `process-created`, `network-connection`,
   `dns-query`, `file-created`, `file-deleted` and registry events for one action; tell them apart by
   `event.module` (`sysmon` or `capemon`), and pair them by `process.entity_id`.

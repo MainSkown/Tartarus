@@ -80,6 +80,48 @@ def event_xml(event_id: int, record_id: int, utc_time: str, data: Mapping[str, s
     )
 
 
+TIME = "2026-10-18 20:43:50.000"
+SERVICES = "C:\\Windows\\System32\\services.exe"
+DROPPED = "C:\\ProgramData\\abc\\worker.exe"
+
+
+def started(  # noqa: PLR0913 - one argument per field of the Sysmon event a test varies
+    record_id: int,
+    *,
+    pid: int,
+    guid_number: int,
+    command_line: str,
+    image: str = DROPPED,
+    parent: str = SERVICES,
+    parent_pid: int = 650,
+    parent_guid: int = 99,
+) -> str:
+    return event_xml(
+        1,
+        record_id,
+        TIME,
+        {
+            "UtcTime": TIME,
+            "ProcessGuid": guid(guid_number),
+            "ProcessId": pid,
+            "Image": image,
+            "CommandLine": command_line,
+            "ParentProcessGuid": guid(parent_guid),
+            "ParentProcessId": parent_pid,
+            "ParentImage": parent,
+        },
+    )
+
+
+def terminated(record_id: int, *, pid: int, guid_number: int, image: str = DROPPED) -> str:
+    return event_xml(
+        5,
+        record_id,
+        TIME,
+        {"UtcTime": TIME, "ProcessGuid": guid(guid_number), "ProcessId": pid, "Image": image},
+    )
+
+
 WINDOWS = "C:\\WINDOWS\\system32\\svchost.exe"
 SHELL_HOST = "C:\\Windows\\SystemApps\\ShellExperienceHost_cw5n1h2txyewy\\ShellExperienceHost.exe"
 SHELL_HOST_FIRST_SEEN = "2026-10-18 20:46:38"

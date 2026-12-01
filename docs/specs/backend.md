@@ -327,6 +327,9 @@ sent on connect and whenever it changes; the running clock (`elapsed_s`) does no
 
 - Starts when the analysis status becomes `running` and polls `analyses/<task>/logs/` every 0.25 s
   (`live_poll_interval_seconds`). It does not read `aux/`, which the ingest reads.
+- Also tails `live/sysmon.xml` (the Sysmon process creations and terminations the `event_logs` auxiliary appends, see
+  [data model](data-model.md#sysmon-sysmonsysmonxml)), so the process tree shows processes capemon does not monitor.
+  Its events join each batch before the Sigma match and are replaced by the final ingest.
 - Keeps a per-file offset and parser state in memory. It keeps no checkpoint: after a restart it reads
   each log from byte 0, and the index upserts by event id, so the repeated work loses nothing.
 - Reads only complete BSON records. A partial trailing record waits for more bytes.

@@ -5,12 +5,13 @@ import logging
 import os
 from collections import Counter
 from collections.abc import Iterable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Protocol
 
 from app.ingest.live_capemon import LiveCapemon
+from app.ingest.live_sysmon import LiveSysmon
 from app.ingest.protocol import IngestContext
 from app.ingest.sigma import RulesProvider, no_rules
 from app.live.bson_log import BsonLogParser, LogFormatError, LogRecord, UnknownRecord
@@ -72,6 +73,9 @@ class LiveCollector:
     or off during the run applies from the next one. A repeat of an alert from an earlier batch
     only updates the index (see `LiveDetections`); the hub is not sent the alert twice.
 
+    The processes capemon does not monitor (what the service manager starts) come from the Sysmon
+    file the guest appends beside the logs (`LiveSysmon`); they join the same batches.
+
     `stop()` reads whatever is still unread, releases the events the live front-end held back,
     and ends; call it once the guest has stopped writing.
     """
@@ -96,6 +100,7 @@ class LiveCollector:
         # ends, so the clock stays on the rounded offset live and the final ingest anchors it.
         context = IngestContext(analysis_id, started_at)
         self._live = LiveCapemon(context)
+        self._live_sysmon = LiveSysmon(replace(context, analysis_dir=logs_dir.parent), self._live)
         self._detections = LiveDetections(rules(), context)
         self._sequence = itertools.count()
         self._files: dict[str, _LogFile] = {}
@@ -207,8 +212,16 @@ class LiveCollector:
             except Exception:
                 log.dead = True
                 logger.exception("Analysis %s: reading %s failed", self._analysis_id, name)
+        scan.events += self._sysmon_events()
         self._detect(scan)
         return scan
+
+    def _sysmon_events(self) -> list[Event]:
+        try:
+            return self._live_sysmon.poll()
+        except Exception:
+            logger.exception("Analysis %s: reading the live Sysmon file failed", self._analysis_id)
+            return []
 
     def _scan_file(self, name: str, path: Path, log: _LogFile, scan: _Scan) -> None:
         try:

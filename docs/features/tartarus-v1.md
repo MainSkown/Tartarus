@@ -155,9 +155,12 @@ and the [specs](../specs/) and [design system](../design/design-system.md). This
    ([findings](../history/m7-spikes/S1-findings.md)) found the finish call accepted from 16.0 to 17.5 s after
    `started_at` (about 14 s after CAPE says `running`), a run ended that way as complete as one CAPE ends itself,
    and CAPE's own timer firing no earlier than `started_at` + 1222 s.
-3. **Sysmon timing. Decided 2026-10-17: final phase only.** CAPE collects the Sysmon EVTX at the end of the run;
-   capemon gives the live events. No live forwarder. The specs say so ([CAPE integration](../specs/cape-integration.md),
-   [data model](../specs/data-model.md)); the Sysmon normaliser itself is M8.
+3. **Sysmon timing. Decided 2026-10-17: final phase only. Amended 2026-12-01: process creations also live.** CAPE
+   collects the Sysmon EVTX at the end of the run; capemon gives the live events. The amendment: the live view missed
+   every process capemon cannot monitor (what `services.exe` starts), so the host polls the guest during the run for
+   Sysmon process creations and terminations only (EID 1, 5). Network, file and registry Sysmon events stay final-only.
+   The specs say so ([CAPE integration](../specs/cape-integration.md), [data model](../specs/data-model.md)); the Sysmon
+   normaliser itself is M8.
 4. **Default Sigma ruleset (decided 2026-10-14: a curated SigmaHQ subset, see [M4](../history/m4-sigma.md)).**
 5. **Defender: how the choice is offered. Resolved in M6, except one item.** It is a per-guest option,
    on by default, and there are several guests, so the analyst picks "Defender on" or "Defender off" at
