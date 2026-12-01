@@ -130,6 +130,67 @@ async def test_the_parent_is_found_when_an_earlier_record_of_the_process_names_n
     assert found["ppid"] == BENIGN_PID
 
 
+async def foreign_access(stack: ViewStack, pid: int, name: str, event_number: int) -> None:
+    """A process outside the sample that opened a handle on one of its processes."""
+    await index_extra_events(
+        stack,
+        [
+            synthetic_event(
+                f"foreign-{event_number}",
+                "2026-10-13T12:12:41.800Z",
+                "process-access",
+                "process",
+                process=process_fields(stack, pid, name, "2026-10-13T12:10:00.000Z", 700),
+            )
+        ],
+    )
+
+
+async def test_a_process_that_only_opened_a_handle_on_the_sample_is_not_in_the_tree(
+    view_stack: ViewStack,
+) -> None:
+    await foreign_access(view_stack, 7001, "ctfmon.exe", 1)
+
+    tree = await processes(view_stack)
+
+    assert tree["total"] == 2
+    assert 7001 not in [node["pid"] for node in tree["roots"]]
+
+
+async def test_a_process_that_did_other_things_as_well_stays_in_the_tree(
+    view_stack: ViewStack,
+) -> None:
+    await foreign_access(view_stack, 7002, "worker.exe", 2)
+    await index_extra_events(
+        view_stack,
+        [
+            synthetic_event(
+                "foreign-3",
+                "2026-10-13T12:12:41.900Z",
+                "process-created",
+                "process",
+                process=process_fields(
+                    view_stack, 7002, "worker.exe", "2026-10-13T12:10:00.000Z", 700
+                ),
+            )
+        ],
+    )
+
+    roots = (await processes(view_stack))["roots"]
+
+    assert 7002 in [node["pid"] for node in roots]
+
+
+async def test_the_detail_of_a_process_left_out_of_the_tree_is_still_there(
+    view_stack: ViewStack,
+) -> None:
+    await foreign_access(view_stack, 7003, "sihost.exe", 4)
+
+    found = await get_view(view_stack, "processes/7003")
+
+    assert found["name"] == "sihost.exe"
+
+
 async def test_network_hosts_come_from_events_attributed_to_the_process(
     view_stack: ViewStack,
 ) -> None:

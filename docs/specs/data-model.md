@@ -461,6 +461,11 @@ streaming parse per pass, never the whole log in memory. `event.module: sysmon`,
   are therefore the final ingest's, and a record judged background before capemon had logged its parent is judged
   again on the next poll. The events are `phase: live`; the final ingest replaces them with its own. Only
   these two event types are live: network, file, registry and the rest still come with the final report.
+- **Foreign actors.** The rule that keeps an EID 8 or 10 naming a sample process as its target keeps the event, whose
+  `process` is the actor, a process outside the sample (Windows' shell, its updaters, an antivirus). The event is
+  evidence of who touched the sample; the actor is not a process the sample started, so a process whose only events are
+  `process-access` or `create-remote-thread` (`ACTIONS_OF_FOREIGN_ACTORS`) is left out of the process tree and of the
+  report's tree. Its detail (`/processes/{pid}`) stays, for the link from the event.
 - **Duplicates with capemon** are not removed here. Both sources emit `process-created`, `network-connection`,
   `dns-query`, `file-created`, `file-deleted` and registry events for one action; tell them apart by
   `event.module` (`sysmon` or `capemon`), and pair them by `process.entity_id`.

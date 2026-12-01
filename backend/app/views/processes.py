@@ -7,6 +7,7 @@ from typing import Any
 
 from app.ingest.ecs import LANES, base_name
 from app.ingest.reading import dig
+from app.ingest.sysmon_mapping import ACTIONS_OF_FOREIGN_ACTORS
 from app.schemas.views_events import (
     ApiCount,
     LoadedModule,
@@ -79,6 +80,15 @@ def _process_aggregations() -> dict[str, Any]:
                 "parented": {
                     "filter": {"exists": {"field": "process.parent.pid"}},
                     "aggs": {"record": _earliest("process.parent.pid")},
+                },
+                "of_the_sample": {
+                    "filter": {
+                        "bool": {
+                            "must_not": {
+                                "terms": {"event.action": sorted(ACTIONS_OF_FOREIGN_ACTORS)}
+                            }
+                        }
+                    }
                 },
                 "ended": {
                     "filter": {"term": {"event.action": TERMINATED}},
@@ -208,8 +218,15 @@ def _summary(bucket: Mapping[str, Any], detections: Mapping[str, DetectionStats]
     )
 
 
-async def load_processes(index: EventIndex, analysis_id: int) -> list[ProcessSummary]:
-    """Every process of the analysis, oldest first."""
+async def load_processes(
+    index: EventIndex, analysis_id: int, *, only_the_samples: bool = False
+) -> list[ProcessSummary]:
+    """Every process of the analysis, oldest first.
+
+    A process whose only events are its handles opened on the sample (or threads started in it)
+    is one the sample did not start, such as Windows' own shell and updaters. It is left out when
+    `only_the_samples`, the tree's choice, and kept for the detail a link from its event opens.
+    """
     response, detections = await asyncio.gather(
         index.search(
             analysis_id,
@@ -223,7 +240,12 @@ async def load_processes(index: EventIndex, analysis_id: int) -> list[ProcessSum
     )
     buckets = response.get("aggregations", {}).get("by_process", {}).get("buckets", [])
     return sorted(
-        (_summary(bucket, detections) for bucket in buckets), key=lambda p: (_started(p), p.pid)
+        (
+            _summary(bucket, detections)
+            for bucket in buckets
+            if bucket["of_the_sample"]["doc_count"] or not only_the_samples
+        ),
+        key=lambda p: (_started(p), p.pid),
     )
 
 
@@ -248,7 +270,7 @@ def build_tree(summaries: Sequence[ProcessSummary]) -> list[ProcessNode]:
 
 
 async def process_tree(index: EventIndex, analysis_id: int) -> ProcessTree:
-    summaries = await load_processes(index, analysis_id)
+    summaries = await load_processes(index, analysis_id, only_the_samples=True)
     return ProcessTree(roots=build_tree(summaries), total=len(summaries))
 
 

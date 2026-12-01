@@ -54,6 +54,9 @@ DNS_QUERY = _shape("dns-query", "network", "protocol", "network")
 IMAGE_LOADED = _shape("image-loaded", "process", "info", "process")
 CREATE_REMOTE_THREAD = _shape("create-remote-thread", "process", "change", "process")
 PROCESS_ACCESSED = _shape("process-access", "process", "access", "process")
+# What a process outside the sample can do to it and still have its event kept, which names that
+# process in `process` as the actor: it acted on the sample, it is not part of it.
+ACTIONS_OF_FOREIGN_ACTORS = frozenset({CREATE_REMOTE_THREAD.action, PROCESS_ACCESSED.action})
 FILE_CREATED = _shape("file-created", "file", "creation", "file")
 FILE_DELETED = _shape("file-deleted", "file", "deletion", "file")
 REG_KEY_CREATED = _shape("reg-key-created", "registry", "creation", "registry")
