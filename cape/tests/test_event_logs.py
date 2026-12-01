@@ -785,6 +785,22 @@ class TestGuestAgent:
         with pytest.raises(event_logs.AgentAnswerError, match="Access denied"):
             agent.execute("x", 5)
 
+    def test_an_answer_in_the_guests_language_is_reported_with_what_the_agent_said(self):
+        http = self.Http()
+        http.stdout = "Odmowa dostępu."
+        agent = event_logs.GuestAgent("192.168.150.10", http)
+        with pytest.raises(event_logs.AgentAnswerError, match="Odmowa"):
+            agent.execute("x", 5)
+
+    def test_an_unencoded_answer_is_kept_on_the_error_for_a_caller_that_can_use_it(self):
+        http = self.Http()
+        http.stdout = "plain text"
+        agent = event_logs.GuestAgent("192.168.150.10", http)
+        with pytest.raises(event_logs.NotEncodedError) as raised:
+            agent.execute("x", 5)
+        assert raised.value.stdout == "plain text"
+        assert isinstance(raised.value, event_logs.AgentAnswerError)
+
     def test_a_long_answer_that_is_not_base64_is_cut_in_the_report(self):
         http = self.Http()
         http.stdout = "not base64 " * 100

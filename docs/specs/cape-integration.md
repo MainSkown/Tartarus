@@ -103,7 +103,11 @@ a channel is added with one line. Sysmon is optional: a guest without it (an ado
   never closed. The backend's live collector tails it (see [data model](data-model.md#sysmon-sysmonsysmonxml)).
   `stop()` stops and joins the thread (up to 15 s) before the final export, so the two never use the agent at once.
   A failed poll is logged and the next one tried; it never adds to `missing_exports`, and the final export stays the
-  source of truth. The polls start `wevtutil.exe` in the guest, which Sysmon logs; the ingest drops it as CAPE's
+  source of truth. The thread polls only once capemon has written its first log (`logs/*.bson`): the guest agent
+  keeps the current request in a global that its threads share, so a request that arrives while CAPE uploads the
+  analyzer corrupts the upload (seen as a `500` on `/extract`, which failed the task), and one that arrives while
+  `/execute` runs makes it answer in plain text instead of base64. The poll accepts a plain answer when it is ASCII
+  (it is then exactly what `wevtutil` printed) and retries otherwise. The polls start `wevtutil.exe` in the guest, which Sysmon logs; the ingest drops it as CAPE's
   tooling.
 - **Always a file.** An export that ran but found nothing is written as an empty `<Events>` document, which says
   "Defender had nothing to say", as opposed to a missing file, which says "no export". Output that is not a

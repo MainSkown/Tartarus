@@ -3,6 +3,7 @@
 import dataclasses
 import logging
 import re
+import time
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from types import SimpleNamespace
@@ -35,10 +36,17 @@ def feed_file(tmp_path):
     return tmp_path / "analysis/live/sysmon.xml"
 
 
-def make_feed(guest, clock, target, baseline=0):
+def make_feed(guest, clock, target, baseline=0, **options):
     return event_logs.LiveProcessFeed(
-        guest, clock, codec=CODEC, channel_name=SYSMON, baseline=baseline, target=target
+        guest, clock, codec=CODEC, channel_name=SYSMON, baseline=baseline, target=target, **options
     )
+
+
+def wait_until(condition, seconds=3.0):
+    deadline = time.monotonic() + seconds
+    while not condition():
+        assert time.monotonic() < deadline, "the condition never came true"
+        time.sleep(0.01)
 
 
 @pytest.fixture
@@ -159,6 +167,60 @@ class TestPollFailures:
         )
         assert caplog.records
 
+    def test_an_unencoded_ascii_answer_is_used_as_it_is(self, guest, feed, feed_file):
+        # The agent shares its request between threads, so a concurrent request can drop `encoding`.
+        plain = f"<Events>\r\n{event_xml(7)}\r\n</Events>"
+        guest.broken_commands["/e:Events"] = event_logs.NotEncodedError("not base64", plain)
+        feed.poll_once()
+        assert record_ids(feed_file) == [7]
+
+    def test_an_unencoded_answer_with_other_characters_is_dropped_and_retried(
+        self, guest, feed, feed_file, caplog
+    ):
+        plain = f"<Events>\r\n{event_xml(7, Image='C:/żółć.exe')}\r\n</Events>"
+        guest.broken_commands["/e:Events"] = event_logs.NotEncodedError("not base64", plain)
+        with caplog.at_level(logging.WARNING):
+            feed.poll_once()
+        assert caplog.records
+        assert not feed_file.exists() or b"<Event " not in feed_file.read_bytes()
+        del guest.broken_commands["/e:Events"]
+        guest.add_event(SYSMON, event_id=1)
+        feed.poll_once()
+        assert record_ids(feed_file) == [1]
+
+    @staticmethod
+    def unencoded_answers(guest, count):
+        """The first `count` queries get a plain, non-ASCII answer, the rest the guest's own."""
+        spoilt = f"<Events>\r\n{event_xml(7, Image='C:/żółć.exe')}\r\n</Events>"
+        original, asked = guest.execute, []
+
+        def execute(command, timeout):
+            asked.append(command)
+            if len(asked) <= count:
+                raise event_logs.NotEncodedError("not base64", spoilt)
+            return original(command, timeout)
+
+        guest.execute = execute
+        return asked
+
+    def test_a_plain_answer_that_cannot_be_trusted_is_asked_for_again_at_once(
+        self, guest, feed, feed_file, caplog
+    ):
+        guest.add_event(SYSMON, event_id=1)
+        asked = self.unencoded_answers(guest, count=2)
+        with caplog.at_level(logging.WARNING):
+            feed.poll_once()
+        assert len(asked) == 3
+        assert record_ids(feed_file) == [1]
+        assert not caplog.records
+
+    def test_it_asks_no_more_than_a_few_times_per_poll(self, guest, feed, caplog):
+        asked = self.unencoded_answers(guest, count=99)
+        with caplog.at_level(logging.WARNING):
+            feed.poll_once()
+        assert len(asked) == event_logs.LIVE_POLL_ATTEMPTS
+        assert caplog.records
+
     def test_a_target_that_cannot_be_written_is_logged_not_raised(self, guest, clock, tmp_path):
         blocker = tmp_path / "live"
         blocker.write_text("a file where the folder should go")
@@ -179,7 +241,7 @@ class TestStartup:
         guest.add_event(SYSMON, event_id=1)
         collector.start()
         later = guest.add_event(SYSMON, event_id=1)
-        feed = collector.live_process_feed(feed_file)
+        feed = collector.live_process_feed(feed_file, lambda: True)
         feed.poll_once()
         assert record_ids(feed_file) == [later]
 
@@ -187,10 +249,10 @@ class TestStartup:
         del guest.logs[SYSMON]
         collector = event_logs.EventLogCollector(guest, clock, (event_logs.SYSMON,))
         collector.start()
-        assert collector.live_process_feed(feed_file) is None
+        assert collector.live_process_feed(feed_file, lambda: True) is None
 
     def test_before_start_there_is_no_feed(self, collector, feed_file):
-        assert collector.live_process_feed(feed_file) is None
+        assert collector.live_process_feed(feed_file, lambda: True) is None
 
 
 class TestThread:
@@ -203,6 +265,32 @@ class TestThread:
         polls = len(guest.commands)
         guest.add_event(SYSMON, event_id=1)
         assert len(guest.commands) == polls
+
+    def test_the_thread_leaves_the_guest_alone_until_the_analysis_has_started(
+        self, guest, clock, feed_file
+    ):
+        checks = []
+
+        def not_yet():
+            checks.append(1)
+            return False
+
+        waiting = make_feed(guest, clock, feed_file, analysis_started=not_yet)
+        waiting.start()
+        wait_until(lambda: len(checks) >= 3)
+        waiting.stop()
+        assert live_queries(guest) == []
+        assert not feed_file.exists()
+
+    def test_the_thread_polls_once_the_analysis_has_started(self, guest, clock, feed_file):
+        started = {"yes": False}
+        guest.add_event(SYSMON, event_id=1)
+        waiting = make_feed(guest, clock, feed_file, analysis_started=lambda: started["yes"])
+        waiting.start()
+        started["yes"] = True
+        wait_until(feed_file.exists)
+        waiting.stop()
+        assert record_ids(feed_file) == [1]
 
     def test_the_thread_pauses_between_polls_with_the_injected_clock(self, guest, clock, feed):
         sleeps: list[float] = []
@@ -242,6 +330,10 @@ class TestAuxiliary:
         module = event_logs.EventLogs()
         module.machine = SimpleNamespace(ip="192.168.150.10")
         module.task = SimpleNamespace(id=42)
+        monitor_log = tmp_path / "cape/storage/analyses/42/logs/1.bson"
+        monitor_log.parent.mkdir(parents=True)
+        monitor_log.write_bytes(b"")
+        module.monitor_log = monitor_log
         return module
 
     @staticmethod
@@ -255,6 +347,22 @@ class TestAuxiliary:
         guest.add_event(SYSMON, event_id=1)
         auxiliary.stop()
         assert self.feed_path(tmp_path).exists()
+
+    def test_the_feed_waits_for_the_monitor_to_log_before_it_touches_the_agent(
+        self, auxiliary, guest, tmp_path
+    ):
+        auxiliary.monitor_log.unlink()
+        guest.add_event(SYSMON, event_id=1)
+        auxiliary.start()
+        try:
+            commands_after_start = len(guest.commands)
+            time.sleep(0.2)
+            assert len(guest.commands) == commands_after_start
+            assert not self.feed_path(tmp_path).exists()
+            auxiliary.monitor_log.write_bytes(b"")
+            wait_until(self.feed_path(tmp_path).exists)
+        finally:
+            auxiliary.stop()
 
     def test_the_feed_thread_is_a_daemon_so_it_cannot_hold_cape_open(self, auxiliary):
         auxiliary.start()

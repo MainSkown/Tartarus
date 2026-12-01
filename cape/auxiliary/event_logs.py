@@ -52,6 +52,7 @@ SETTLE_CAP_S = 30
 SETTLE_POLL_S = 3
 LIVE_POLL_S = 3
 LIVE_POLL_TIMEOUT_S = 10
+LIVE_POLL_ATTEMPTS = 3
 LIVE_STOP_JOIN_S = 15
 
 # The agent splits commands POSIX-style: paths take forward slashes and a literal
@@ -107,6 +108,14 @@ class AgentAnswerError(Exception):
     pass
 
 
+class NotEncodedError(AgentAnswerError):
+    """The agent answered with plain text where the command asked for base64."""
+
+    def __init__(self, message: str, stdout: str):
+        super().__init__(message)
+        self.stdout = stdout
+
+
 class DeadlineExceededError(Exception):
     pass
 
@@ -134,10 +143,12 @@ class GuestAgent:
         stdout = json.loads(body)["stdout"]
         try:
             return base64.b64decode(stdout, validate=True)
-        except binascii.Error:
-            # The agent answered with its own text (an error, say), not the export: report it.
-            raise AgentAnswerError(
-                f"the guest agent's answer was not an export: {stdout[:ANSWER_PREVIEW_CHARS]!r}"
+        except (binascii.Error, ValueError):
+            # The agent answered with its own text (an error, say), not the export: report it. Text
+            # in the guest's language is not ASCII, and b64decode refuses it with a ValueError.
+            raise NotEncodedError(
+                f"the guest agent's answer was not an export: {stdout[:ANSWER_PREVIEW_CHARS]!r}",
+                stdout,
             ) from None
 
     def store(self, guest_path: str, data: bytes, read_timeout: float) -> None:
@@ -366,7 +377,9 @@ class EventLogCollector:
                 baseline = self._baseline(channel, budget)
             self._baselines[channel.name] = baseline
 
-    def live_process_feed(self, target: Path) -> "LiveProcessFeed | None":
+    def live_process_feed(
+        self, target: Path, analysis_started: Callable[[], bool]
+    ) -> "LiveProcessFeed | None":
         baseline = self._baselines.get(SYSMON.name)
         if baseline is None:
             return None
@@ -377,6 +390,7 @@ class EventLogCollector:
             channel_name=SYSMON.name,
             baseline=baseline,
             target=target,
+            analysis_started=analysis_started,
         )
 
     def export_to(self, folder: Path) -> None:
@@ -550,6 +564,7 @@ class LiveProcessFeed:
         channel_name: str,
         baseline: int,
         target: Path,
+        analysis_started: Callable[[], bool] = lambda: True,
     ):
         self._agent = agent
         self._clock = clock
@@ -557,6 +572,7 @@ class LiveProcessFeed:
         self._channel_name = channel_name
         self._mark = baseline
         self._target = target
+        self._analysis_started = analysis_started
         self._header_written = False
         self._stopping = threading.Event()
         self._thread: threading.Thread | None = None
@@ -583,13 +599,15 @@ class LiveProcessFeed:
 
     def _poll_until_stopped(self) -> None:
         while not self._stopping.is_set():
-            self.poll_once()
+            # CAPE uploads its analyzer to the same agent right after this module starts.
+            if self._analysis_started():
+                self.poll_once()
             self._clock.sleep(LIVE_POLL_S)
 
     def _new_records(self) -> list[tuple[int, bytes]]:
         query = f"*[System[{PROCESS_EVENTS} and EventRecordID > {self._mark}]]"
         command = wevtutil_export_command(self._channel_name, query)
-        answer = ansi_to_utf8(self._agent.execute(command, LIVE_POLL_TIMEOUT_S), self._codec)
+        answer = ansi_to_utf8(self._execute(command), self._codec)
         document = events_document(answer)
         if document is None:
             raise AgentAnswerError("the guest did not return an Events document")
@@ -599,6 +617,20 @@ class LiveProcessFeed:
             if record_id and int(record_id.group(1)) > self._mark:
                 records.append((int(record_id.group(1)), event))
         return sorted(records)
+
+    def _execute(self, command: str) -> bytes:
+        # The agent keeps the current request in a global its threads share, so CAPE's own status
+        # poll arriving mid-command makes it forget `encoding` and answer in plain text. Plain ASCII
+        # is exactly what the command printed; other characters came back as U+FFFD, so the answer
+        # is asked for again, and the chance of another overlap is independent of the last.
+        for _ in range(LIVE_POLL_ATTEMPTS):
+            try:
+                return self._agent.execute(command, LIVE_POLL_TIMEOUT_S)
+            except NotEncodedError as plain:
+                untrusted = plain
+                if plain.stdout.isascii():
+                    return plain.stdout.encode("ascii")
+        raise untrusted
 
     def _append(self, records: list[tuple[int, bytes]]) -> None:
         batch = b"".join(event + b"\n" for _, event in records)
@@ -615,6 +647,11 @@ class LiveProcessFeed:
             self._mark = records[-1][0]
 
 
+def monitor_has_logged(analysis_folder: Path) -> bool:
+    """Whether capemon has begun to write: the analyzer is up, so the agent is free."""
+    return any((analysis_folder / "logs").glob("*.bson"))
+
+
 class EventLogs(Auxiliary):
     collector: EventLogCollector | None = None
     feed: LiveProcessFeed | None = None
@@ -623,7 +660,10 @@ class EventLogs(Auxiliary):
         with logged_failure("starting the event log export"):
             self.collector = EventLogCollector(GuestAgent(self.machine.ip), SystemClock(), CHANNELS)
             self.collector.start()
-            self.feed = self.collector.live_process_feed(self._analysis_folder() / LIVE_FEED_FILE)
+            folder = self._analysis_folder()
+            self.feed = self.collector.live_process_feed(
+                folder / LIVE_FEED_FILE, lambda: monitor_has_logged(folder)
+            )
             if self.feed:
                 self.feed.start()
 
