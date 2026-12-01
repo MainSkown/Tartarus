@@ -16,6 +16,7 @@ EMPTY_VIEW = {
     "procdumps": [],
     "memory_dump": None,
     "pcap": None,
+    "lan_capture": None,
     "screenshots": [],
     "configs": [],
 }
