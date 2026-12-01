@@ -21,3 +21,6 @@ frontend/screenshots/
 # User-supplied ISOs
 data/iso/*
 !data/iso/.gitkeep
+
+# Malware samples kept locally, never committed
+data/samples/
