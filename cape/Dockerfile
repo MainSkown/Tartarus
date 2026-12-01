@@ -265,6 +265,14 @@ RUN python3 /tmp/leave-dcom-launch-alone.py /opt/CAPEv2/analyzer/windows/analyze
     && grep -q 'self.MONITORED_DCOM = True' /opt/CAPEv2/analyzer/windows/analyzer.py \
     && rm /tmp/leave-dcom-launch-alone.py
 
+# The monitor cannot load into services.exe, so a service the sample starts is never on the analyzer's
+# process list: without this the analysis ends while the service is still at work.
+COPY cape/patches/keep-running-for-services.py /tmp/keep-running-for-services.py
+RUN python3 /tmp/keep-running-for-services.py /opt/CAPEv2/analyzer/windows/analyzer.py \
+    && python3 -c "import ast; ast.parse(open('/opt/CAPEv2/analyzer/windows/analyzer.py').read())" \
+    && grep -q 'self.analyzer.SERVICE_STARTED = True' /opt/CAPEv2/analyzer/windows/analyzer.py \
+    && rm /tmp/keep-running-for-services.py
+
 # Python's zipfile cannot read AES zips, and CAPE's `zip` package then falls back to a 7z.exe the guest does
 # not have. The analyzer's bin directory is where CAPE keeps the tools it uploads (autoit3.exe, loader.exe),
 # so the standalone x86 console build goes there (the guest's Python is 32-bit; x86 runs on 64-bit Windows),

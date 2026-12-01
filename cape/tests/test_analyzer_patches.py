@@ -172,3 +172,73 @@ def test_the_7zip_patch_writes_nothing_when_the_anchor_moved(
         zip_bundled_7zip.main()
 
     assert target.read_text(encoding="utf-8") == moved
+
+
+# The lines of CAPE's analyzer the service patch anchors on, at their real depth.
+SERVICE_ANALYZER = """\
+class Analyzer:
+    def __init__(self):
+        self.MONITORED_SERVICES = False
+        self.process_list = SimpleNamespace(pids=[])
+        self.LASTINJECT_TIME = None
+
+    def would_end(self):
+        if True:
+            if True:
+                if True:
+                    if True:
+                        if not self.process_list.pids and (
+                            not self.LASTINJECT_TIME
+                        ):
+                            return True
+        return False
+
+
+class CommandPipeHandler:
+    def __init__(self, analyzer):
+        self.analyzer = analyzer
+
+    def _handle_service(self, servname):
+        if True:
+            log.info('Announced starting service "%s"', servname)
+"""
+
+
+@pytest.fixture
+def keep_running_for_services():
+    return load_patch("keep-running-for-services.py")
+
+
+def service_analyzer(source):
+    scope = {"log": SimpleNamespace(info=lambda *_: None), "SimpleNamespace": SimpleNamespace}
+    exec(compile(source, "analyzer.py", "exec"), scope)  # noqa: S102 - the test's own fixture
+    analyzer = scope["Analyzer"]()
+    return analyzer, scope["CommandPipeHandler"](analyzer)
+
+
+def test_an_analysis_with_no_monitored_process_left_still_ends(keep_running_for_services):
+    analyzer, _ = service_analyzer(keep_running_for_services.patched(SERVICE_ANALYZER))
+
+    assert analyzer.would_end()
+
+
+def test_an_analysis_that_saw_a_service_start_runs_to_its_timeout(keep_running_for_services):
+    analyzer, pipe = service_analyzer(keep_running_for_services.patched(SERVICE_ANALYZER))
+
+    pipe._handle_service(b"svc")
+
+    assert not analyzer.would_end()
+
+
+@pytest.mark.parametrize(
+    "anchor",
+    ["MONITORED_SERVICES = False", "if not self.process_list.pids", "Announced starting"],
+)
+def test_the_service_patch_gives_up_when_an_anchor_moved(keep_running_for_services, anchor):
+    with pytest.raises(SystemExit, match="exactly once, found 0"):
+        keep_running_for_services.patched(SERVICE_ANALYZER.replace(anchor, "moved"))
+
+
+def test_the_service_patch_gives_up_when_the_anchors_are_there_twice(keep_running_for_services):
+    with pytest.raises(SystemExit, match="exactly once, found 2"):
+        keep_running_for_services.patched(SERVICE_ANALYZER + SERVICE_ANALYZER)
