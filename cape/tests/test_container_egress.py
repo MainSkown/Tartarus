@@ -134,8 +134,17 @@ def test_no_rule_lets_a_user_other_than_cape_or_root_out_except_through_the_open
         'oifname "lo" accept',
         "ct state established,related accept",
         'oifname "tt-guest" accept',
+        'oifname "tt-fh*" accept',
         "counter reject",
     ]
+
+
+def test_the_fake_hosts_replies_leave_through_their_own_interfaces():
+    # A fake host answers on its macvlan (tt-fh*), not on the bridge, and its replies are untracked
+    # so `established` does not cover them: without this rule the final reject ate every one.
+    rules = output_rules(render_egress_ruleset(make_policy()))
+
+    assert rules.index('oifname "tt-fh*" accept') < rules.index("counter reject")
 
 
 @pytest.mark.parametrize(

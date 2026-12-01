@@ -88,7 +88,7 @@ The security review fixed what it could. These risks remain by design. The full 
 - **The fake-host daemon parses what the sample sends.** It runs in its own container with no capability beyond
   binding a low port, a read-only root and no secret, and it may open no connection. If it were compromised it could
   answer the sample falsely and forge its own log, but not reach CAPE, the control service or the host.
-- **The fake hosts share one MAC address and answer with TTL 128, and they offer well-known accounts.** A sample can
+- **The fake hosts answer with TTL 128 and offer well-known accounts.** A sample can
   tell them from real machines, and it can log in with a preset's password. Windows needs that password to sign its
   file-sharing traffic, so the accounts are weak on purpose.
 

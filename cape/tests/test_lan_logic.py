@@ -16,6 +16,7 @@ import pytest
 from hostile_files import KINDS, bounded, plant
 from test_control_http import BIN  # noqa: F401 - importing it puts bin/ on sys.path
 
+from guest_engine import lan_mac
 from guest_engine.errors import Conflict, GuestNotFound, InvalidParameters
 from guest_engine.lan_session import (
     Layout,
@@ -165,11 +166,11 @@ class FakeAnnouncements:
     """Stands in for lan_arp.ArpAnnouncements: what was started, and what stopped."""
 
     def __init__(self) -> None:
-        self.running: dict[str, tuple[str, tuple[str, ...]]] = {}
+        self.running: dict[str, tuple[str, tuple[tuple[str, str], ...]]] = {}
         self.history: list[str] = []
 
-    def start(self, key, guest_address, host_addresses):
-        self.running[key] = (guest_address, tuple(host_addresses))
+    def start(self, key, guest_address, hosts):
+        self.running[key] = (guest_address, tuple(hosts))
         self.history.append(f"start {key}")
 
     def stop(self, key):
@@ -439,8 +440,16 @@ def test_the_firewall_is_asked_for_every_host_address_and_tcp_port_of_the_preset
         "key": "analysis-7",
         "guest_address": "192.168.150.11",
         "targets": [
-            {"address": "192.168.150.200", "tcp_ports": [445, 389]},
-            {"address": "192.168.150.201", "tcp_ports": [445, 3389]},
+            {
+                "address": "192.168.150.200",
+                "tcp_ports": [445, 389],
+                "mac": lan_mac.default_mac("dc01.corp.local", "domain-controller"),
+            },
+            {
+                "address": "192.168.150.201",
+                "tcp_ports": [445, 3389],
+                "mac": lan_mac.default_mac("fs01.corp.local", "file-server"),
+            },
         ],
     }
     assert stack.firewall.timeouts == [60]
@@ -1055,13 +1064,16 @@ def test_the_session_reaches_the_firewall_as_json_on_a_real_file_the_program_can
 # --- the fake hosts announce themselves to the guest ----------------------------------------------
 
 
-def test_an_opened_session_starts_announcing_its_hosts_to_its_guest(stack):
+def test_an_opened_session_starts_announcing_its_hosts_with_their_macs_to_its_guest(stack):
     status, _ = stack.open()
 
     assert status == 201
     guest, hosts = stack.announcements.running["analysis-7"]
     assert guest == GUESTS["lab1"]
-    assert hosts == ("192.168.150.200", "192.168.150.201")
+    assert hosts == (
+        ("192.168.150.200", lan_mac.default_mac("dc01.corp.local", "domain-controller")),
+        ("192.168.150.201", lan_mac.default_mac("fs01.corp.local", "file-server")),
+    )
 
 
 def test_a_session_that_failed_to_open_announces_nothing(stack):

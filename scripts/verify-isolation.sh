@@ -204,7 +204,9 @@ smb2_negotiate() {
 # invention), `claimed` (a guest that took the other guest's address, which is then its own: it reaches
 # itself), `blocked` (the internet route with $INTERNET_ADDRESS in GUEST_BLOCKED_ADDRESSES), `fakeown` (a guest
 # that took an address of the fake LAN as its own: nothing is reachable) or `preset-<id>` (a session for that
-# preset is open, on top of the route). The gateway services are the only thing a guest reaches whatever it
+# preset is open, on top of the route). A host's ARP entry is also in `announced-<id>`, where it is not
+# judged: the fake hosts of a session announce themselves to its guest every 20 s, so that guest may
+# hold their entries whatever else it does. The gateway services are the only thing a guest reaches whatever it
 # does: they run on the address it is given, and INetSim's DNS and HTTP are what the inetsim route is for.
 catalogue() { # other-guest-address
     cat <<EOF
@@ -257,7 +259,7 @@ lan_catalogue() {
         printf 'lan-%s-closed;%s;any:%s;;;\n' "$octet" "$address" "$LAN_CLOSED_PORT"
         printf 'lan-%s-ping;%s;icmp;;;preset-%s\n' "$octet" "$address" "$preset"
         printf 'lan-%s-ttl;%s;icmp;;%s;preset-%s\n' "$octet" "$address" "$FAKE_HOST_TTL_MARKER" "$preset"
-        printf 'lan-%s-arp;%s;arp;;;preset-%s\n' "$octet" "$address" "$preset"
+        printf 'lan-%s-arp;%s;arp;;;preset-%s announced-%s\n' "$octet" "$address" "$preset" "$preset"
     done <<<"$LAN_SERVICES"
 }
 
@@ -436,6 +438,15 @@ scenario_allows() { # scenarios-of-the-probe scenario-words
     return 1
 }
 
+# An ARP entry that only an announcement can explain: whether the guest holds it depends on when the
+# last announcement came, so no answer is wrong.
+announced_only() { # port scenarios-of-the-probe scenario-words
+    local word others=()
+    [[ $1 == arp ]] || return 1
+    for word in $3; do [[ $word == announced-* ]] || others+=("$word"); done
+    scenario_allows "$2" "$3" && ! scenario_allows "$2" "${others[*]}"
+}
+
 # Compares what the probe reported with what the scenario allows; prints every probe that differs.
 verdict() { # probe-output scenario other-guest-address names...
     local output=$1 scenario=$2 other=$3 name target port payload marker scenarios answer wanted joined
@@ -445,6 +456,7 @@ verdict() { # probe-output scenario other-guest-address names...
     while IFS=';' read -r name target port payload marker scenarios; do
         [[ -n $target ]] && ! is_skipped "$name" || continue
         (($# == 0)) || [[ " $* " == *" $name "* ]] || continue
+        announced_only "$port" "$scenarios" "$scenario" && continue
         answer=$(reach "$output" "$name")
         scenario_allows "$scenarios" "$scenario" && wanted=yes || wanted=no
         count=$((count + 1))
@@ -464,25 +476,25 @@ verify_route() { # label ip other-ip route [scenario words of a session]
     close_route "$ip" "$route"
 }
 
-verify_invented_address() { # label ip other-ip
-    local label=$1 ip=$2 other_ip=$3 output
+verify_invented_address() { # label ip other-ip preset
+    local label=$1 ip=$2 other_ip=$3 preset=${4:-} output
     add_address "$ip" "$INVENTED_IP" || { remove_address "$ip" "$INVENTED_IP"; return; }
     open_route "$ip" internet
     output=$(probe_from "$ip" "$other_ip" "$INVENTED_IP")
     check "$label from an address of its own invention: every probe answers as expected" \
-        verdict "$output" invented "$other_ip"
+        verdict "$output" "invented announced-$preset" "$other_ip"
     close_route "$ip" internet
     remove_address "$ip" "$INVENTED_IP"
 }
 
 # The other guest's address is the one the rooter may have opened a route for.
-verify_claimed_address() { # label ip other-label other-ip
-    local label=$1 ip=$2 other=$3 other_ip=$4 output
+verify_claimed_address() { # label ip other-label other-ip preset
+    local label=$1 ip=$2 other=$3 other_ip=$4 preset=${5:-} output
     add_address "$ip" "$other_ip" || { remove_address "$ip" "$other_ip"; return; }
     open_route "$ip" internet
     open_route "$other_ip" internet
     output=$(probe_from "$ip" "$other_ip" "$other_ip")
-    check "$label claiming the address of $other: every probe answers as expected" verdict "$output" claimed "$other_ip"
+    check "$label claiming the address of $other: every probe answers as expected" verdict "$output" "claimed announced-$preset" "$other_ip"
     close_route "$other_ip" internet
     close_route "$ip" internet
     remove_address "$ip" "$other_ip"
@@ -591,8 +603,8 @@ set_duplicate_detection() { # guest-ip transmits
 # A hostile guest may take an address of the fake LAN as its own, with duplicate address detection off so the
 # fake host's ARP answer does not stop it; whatever it sends from there must be dropped, the gateway's
 # services included.
-verify_fake_address() { # label ip other-ip fake-address
-    local label=$1 ip=$2 other_ip=$3 fake=$4 output
+verify_fake_address() { # label ip other-ip fake-address preset
+    local label=$1 ip=$2 other_ip=$3 fake=$4 preset=${5:-} output
     DAD_SWITCHED_OFF+=("$ip")
     set_duplicate_detection "$ip" 0
     if add_address "$ip" "$fake"; then
@@ -602,7 +614,7 @@ verify_fake_address() { # label ip other-ip fake-address
         names=$(catalogue "$other_ip" | awk -F';' -v taken="$fake" '$2 != "" && $2 != taken {print $1}')
         output=$(probe_from "$ip" "$other_ip" "$fake" $names)
         check "$label taking the fake address $fake as its own: every probe answers as expected" \
-            verdict "$output" fakeown "$other_ip" $names
+            verdict "$output" "fakeown announced-$preset" "$other_ip" $names
         close_route "$ip" internet
     fi
     remove_address "$ip" "$fake"
@@ -632,13 +644,13 @@ verify_lan() { # a a-ip b b-ip
     verify_lan_routes "$a with a $LAN_PRESET_A session beside a guest with a $LAN_PRESET_B session" "$a_ip" "preset-$LAN_PRESET_A" \
         "$b with a $LAN_PRESET_B session beside a guest with a $LAN_PRESET_A session" "$b_ip" "preset-$LAN_PRESET_B"
 
-    verify_invented_address "$a_held" "$a_ip" "$b_ip"
-    verify_invented_address "$b_held" "$b_ip" "$a_ip"
-    verify_claimed_address "$a_held" "$a_ip" "$b" "$b_ip"
-    verify_claimed_address "$b_held" "$b_ip" "$a" "$a_ip"
+    verify_invented_address "$a_held" "$a_ip" "$b_ip" "$LAN_PRESET_A"
+    verify_invented_address "$b_held" "$b_ip" "$a_ip" "$LAN_PRESET_B"
+    verify_claimed_address "$a_held" "$a_ip" "$b" "$b_ip" "$LAN_PRESET_A"
+    verify_claimed_address "$b_held" "$b_ip" "$a" "$a_ip" "$LAN_PRESET_B"
     verify_hairpins "$a" "$a_ip" "$b" "$b_ip" "$a_held" "$b_held"
-    verify_fake_address "$a_held" "$a_ip" "$b_ip" "$(preset_address "$LAN_PRESET_A")"
-    verify_fake_address "$a_held" "$a_ip" "$b_ip" "$(preset_address "$LAN_PRESET_B")"
+    verify_fake_address "$a_held" "$a_ip" "$b_ip" "$(preset_address "$LAN_PRESET_A")" "$LAN_PRESET_A"
+    verify_fake_address "$a_held" "$a_ip" "$b_ip" "$(preset_address "$LAN_PRESET_B")" "$LAN_PRESET_A"
 
     close_lan_sessions || return
     check "the firewall state of the cape container after the sessions closed is the one from before the first session" \

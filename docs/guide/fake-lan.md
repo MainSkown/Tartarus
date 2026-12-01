@@ -157,8 +157,13 @@ of them is Tartarus's.
 - **Single-label names do not resolve.** `\\FS01\C$` finds nothing by name; use `\\fs01.corp.local\C$`
   or the IP address. Guests have no DNS suffix, so the sample must use the full name.
 - **NetBIOS and LLMNR are not answered.** A name that a sample asks for by broadcast gets no reply.
-- **One MAC and one TTL.** Every fake host answers with the same network-card address, which is the
-  bridge's, and replies with TTL 128. A sample that checks these can tell the hosts apart from real ones.
+- **Every host has its own MAC.** Each fake host is a network interface of its own with its own MAC
+  address, from the block of a real vendor that suits its role (a printer from a printer maker, a file server
+  from a server maker). It never changes for a host, and a preset can set it with `mac`; see
+  [adding a preset](../contributing/adding-a-lan-preset.md). The gateway is the exception: its MAC is still
+  the bridge's random QEMU one, `52:54:00:…`, which a sample can read in the guest's neighbor table.
+- **One TTL.** Every fake host replies with TTL 128, a Windows system's. A sample that fingerprints that
+  can tell the hosts from real machines of other kinds.
 - **Final report only.** The fake network's events appear when the analysis finishes, not in the live
   feed while it runs.
 - **Routes.** The fake network works with `NONE`, `DROP` and `INETSIM`. The `INTERNET` route is refused.

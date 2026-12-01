@@ -22,6 +22,12 @@ milestone was built is in [docs/history](docs/history/README.md).
   never report that the exploit worked, and run nothing. The vulnerability check, the DoublePulsar probe and the
   exploit attempt are events with three Sigma rules (T1210), a line in the Lateral movement section and the exported
   report.
+- Each fake host has its own MAC address: a network interface of its own on the guest bridge, from the block of a real
+  vendor that suits its role, instead of the bridge's MAC for all. A preset host may set `mac`. The guest firewall's
+  input and forward chains and its notrack and TTL tables cover the hosts' interfaces (`tt-fh*`), and nothing that
+  arrives on one is forwarded, and the container's own egress table lets the hosts' replies out on them. The gateway
+  still has the bridge's QEMU MAC. `make verify-isolation` no longer judges the ARP entries of a guest's own preset in
+  its invented-address, claimed-address and fake-address checks: the announcements may or may not have arrived.
 - The fake hosts fill the guest's neighbor table: while a session is open each one sends the guest an ARP request every
   20 seconds, so `arp -a` lists them as a real LAN's would. Before, the table held only the gateway until the sample
   contacted a host, and a sample that reads it to pick targets found none.

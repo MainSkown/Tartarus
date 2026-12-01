@@ -12,9 +12,22 @@ override what CAPE's rooter does in iptables:
 - an nft table that does not track the allowed pairs: the rooter's `inetsim` route DNATs every
   packet of a guest, fake addresses included, and `none`/`drop` drop every reply to the guest;
 - an nft table that sets the TTL of the fake hosts' replies to 128, what a guest's own system sends;
-- iptables accepts for the block, inserted first with a comment of ours, and a local route for
-  every target address, marked with a route protocol of ours. The rooter's own rules (comment
-  `CAPE-rooter`) and every other rule and route are never touched.
+- iptables accepts for the block, inserted first with a comment of ours;
+- an interface of ours for every target address (below). The rooter's own rules (comment
+  `CAPE-rooter`) and every other rule, route and interface are never touched.
+
+Each fake host is a `macvlan` on the guest bridge with its own MAC address and its /32, so a guest
+that reads its neighbor table sees a different MAC for each host, not the bridge's for all of them
+(docs/history/fake-lan-notes/macvlan-spike.md). That has three consequences, all handled here:
+
+- a packet to a fake host arrives on the host's interface, not on the bridge, so every rule that
+  matches the bridge by name also matches the host interfaces (`tt-fh*`): the input and forward
+  chains, the notrack table and the TTL table;
+- Linux answers ARP for any local address on any interface (ARP flux), so `arp_ignore=1` is set on
+  the bridge and on every host interface, before the interface is up;
+- a reply leaves by the interface the route says, which is the bridge, with the bridge's MAC as
+  source, so each host has a rule `from <address> lookup <table>` and a route in that table through
+  its own interface.
 
 Nothing here is rendered or added while no session exists. A session is applied whether or not
 its guest is running: the firewall binds ports by running domain, so an address without a port is
@@ -26,11 +39,12 @@ import itertools
 import json
 import re
 import shlex
-from collections.abc import Collection, Iterable, Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
+from guest_engine import lan_mac
 from guest_engine.lan_block import block_of
 from guest_engine.media import CommandResult, Runner
 from guest_engine.nft_text import checked_address, nft_chain, nft_set
@@ -40,9 +54,12 @@ SESSION_KEY = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]{0,63}")
 LOWEST_PORT, HIGHEST_PORT = 1, 65535
 
 LAN_COMMENT = "tartarus-lan"
-# Local routes of ours carry this protocol, so that listing by it finds only them (iproute2 reads
-# 0-255; 77 is in no /etc/iproute2/rt_protos of the image and no routing daemon uses it).
-LAN_ROUTE_PROTOCOL = 77
+# The interface of a fake host is named after its place in the block, so the name says which address
+# and which rule and table are its own. Rules and tables use numbers from the same band.
+HOST_INTERFACE_PREFIX = "tt-fh"
+HOST_INTERFACE_WILDCARD = f"{HOST_INTERFACE_PREFIX}*"
+HOST_RULE_BASE = 7700
+MAX_HOST_INTERFACES = 48
 RAW_TABLE = "tartarus_lan_raw"
 TTL_TABLE = "tartarus_lan_ttl"
 LAN_TABLES = (RAW_TABLE, TTL_TABLE)
@@ -65,6 +82,7 @@ class LanTarget:
 
     address: str
     tcp_ports: tuple[int, ...]
+    mac: str
 
     def __post_init__(self) -> None:
         self.validate()
@@ -73,6 +91,9 @@ class LanTarget:
         checked_address(self.address)
         for port in self.tcp_ports:
             _checked_port(port)
+        problem = lan_mac.mac_problem(self.mac) if isinstance(self.mac, str) else "must be text"
+        if problem:
+            raise ValueError(f"target mac {self.mac!r}: {problem}")
 
 
 @dataclass(frozen=True)
@@ -156,7 +177,8 @@ def session_from_dict(data: Any) -> LanSession:
     """The inverse of `dataclasses.asdict(session)`; raises `ValueError` for anything else."""
     try:
         targets = tuple(
-            LanTarget(target["address"], tuple(target["tcp_ports"])) for target in data["targets"]
+            LanTarget(target["address"], tuple(target["tcp_ports"]), target["mac"])
+            for target in data["targets"]
         )
         return LanSession(data["key"], data["guest_address"], targets)
     except (TypeError, KeyError) as malformed:
@@ -201,6 +223,9 @@ class LanFragments:
     arp_rules: tuple[str, ...] = ()
     ip_rules: tuple[str, ...] = ()
     tables: str = ""
+    # Interface names (wildcards allowed) a guest's traffic may also arrive on besides the bridge:
+    # the host interfaces. The input and forward chains must treat them as the bridge.
+    extra_ingress: tuple[str, ...] = ()
 
 
 def _own_table(name: str, parts: Sequence[str]) -> str:
@@ -210,15 +235,16 @@ def _own_table(name: str, parts: Sequence[str]) -> str:
 
 
 def _raw_table(bridge: str, pairs: Sequence[str]) -> str:
+    names = (bridge, HOST_INTERFACE_WILDCARD)
     chains = [
         nft_chain(
             "prerouting",
-            [f'iifname "{bridge}" ip saddr . ip daddr @lan_pairs notrack'],
+            [f'iifname "{name}" ip saddr . ip daddr @lan_pairs notrack' for name in names],
             f"type filter hook prerouting priority {RAW_PRIORITY}; policy accept;",
         ),
         nft_chain(
             "output",
-            [f'oifname "{bridge}" ip daddr . ip saddr @lan_pairs notrack'],
+            [f'oifname "{name}" ip daddr . ip saddr @lan_pairs notrack' for name in names],
             f"type filter hook output priority {RAW_PRIORITY}; policy accept;",
         ),
     ]
@@ -228,7 +254,10 @@ def _raw_table(bridge: str, pairs: Sequence[str]) -> str:
 def _ttl_table(bridge: str, hosts: Sequence[str]) -> str:
     chain = nft_chain(
         "output",
-        [f'oifname "{bridge}" ip saddr @fake_hosts ip ttl set {FAKE_HOST_TTL}'],
+        [
+            f'oifname "{name}" ip saddr @fake_hosts ip ttl set {FAKE_HOST_TTL}'
+            for name in (bridge, HOST_INTERFACE_WILDCARD)
+        ],
         f"type route hook output priority {BEFORE_ROUTING_PRIORITY}; policy accept;",
     )
     return _own_table(TTL_TABLE, [nft_set("fake_hosts", "ipv4_addr", hosts), chain])
@@ -272,6 +301,7 @@ def fragments_for(sessions: Sequence[LanSession], bridge: str, subnet: str) -> L
         tables="\n".join(
             [_raw_table(bridge, pairs), _ttl_table(bridge, _hosts(sessions))],
         ),
+        extra_ingress=(HOST_INTERFACE_WILDCARD,),
     )
 
 
@@ -328,31 +358,131 @@ def _reconcile_iptables(runner: Runner, wanted: dict[str, list[tuple[str, ...]]]
                 iptables("-I", chain, "1", *spec)
 
 
-def _local_route(verb: str, address: str) -> list[str]:
-    return [
-        "ip", "route", verb, "local", f"{address}/32", "dev", "lo",
-        "table", "local", "proto", str(LAN_ROUTE_PROTOCOL),
-    ]  # fmt: skip
+@dataclass(frozen=True)
+class HostInterface:
+    """The interface of one fake host: where it lives in the block decides every name and number."""
+
+    address: str
+    mac: str
+    name: str
+    table: int
 
 
-def _reconcile_routes(runner: Runner, wanted: Collection[str]) -> None:
-    listing = runner(
-        ["ip", "-4", "-o", "route", "show", "table", "local", "proto", str(LAN_ROUTE_PROTOCOL)],
-        COMMAND_TIMEOUT_S,
-    )
-    present = {
-        line.split()[1].removesuffix("/32")
-        for line in _succeeded(listing, "ip route show").splitlines()
-        if line.startswith("local ")
-    }
-    for address in sorted(present - set(wanted), key=_numeric):
-        _succeeded(
-            runner(_local_route("del", address), COMMAND_TIMEOUT_S), f"ip route del {address}"
+def host_interfaces(sessions: Iterable[LanSession], subnet: str) -> list[HostInterface]:
+    """One per fake host of the sessions, by address. Two sessions that list a host must agree on
+    its MAC: a host is one machine."""
+    first, _ = block_of(subnet)
+    macs: dict[str, str] = {}
+    for session in sessions:
+        for target in session.targets:
+            if macs.setdefault(target.address, target.mac) != target.mac:
+                raise ValueError(f"host {target.address} is listed with two different MACs")
+    found = []
+    for address in sorted(macs, key=_numeric):
+        position = _numeric(address) - _numeric(first)
+        if not 0 <= position < MAX_HOST_INTERFACES:
+            raise ValueError(f"host {address} is outside the fake LAN block")
+        found.append(
+            HostInterface(
+                address,
+                macs[address],
+                f"{HOST_INTERFACE_PREFIX}{position:02d}",
+                HOST_RULE_BASE + position,
+            )
         )
-    for address in sorted(set(wanted) - present, key=_numeric):
-        _succeeded(
-            runner(_local_route("replace", address), COMMAND_TIMEOUT_S), f"ip route add {address}"
-        )
+    return found
+
+
+def _ip(runner: Runner, what: str, *arguments: str) -> str:
+    return _succeeded(runner(["ip", *arguments], COMMAND_TIMEOUT_S), f"ip {what}")
+
+
+def _our_interfaces(runner: Runner) -> dict[str, str]:
+    """The host interfaces that exist, by name, with their MAC."""
+    listing = _ip(runner, "link show", "-o", "link", "show", "type", "macvlan")
+    found = {}
+    for line in listing.splitlines():
+        named = re.match(r"\d+:\s+(" + re.escape(HOST_INTERFACE_PREFIX) + r"\d+)[@:]", line)
+        mac = re.search(r"link/ether\s+(\S+)", line)
+        if named and mac:
+            found[named[1]] = mac[1].lower()
+    return found
+
+
+def _our_rules(runner: Runner) -> dict[int, str]:
+    """Our rules by priority, with the address each one is for."""
+    listing = _ip(runner, "rule show", "-4", "rule", "show")
+    found = {}
+    for line in listing.splitlines():
+        parsed = re.match(r"(\d+):\s+from\s+(\S+?)(?:/32)?\s+lookup\s+(\d+)", line)
+        if parsed:
+            priority, address, table = int(parsed[1]), parsed[2], int(parsed[3])
+            if (
+                HOST_RULE_BASE <= priority < HOST_RULE_BASE + MAX_HOST_INTERFACES
+                and table == priority
+            ):
+                found[priority] = address
+    return found
+
+
+def _sysctl(runner: Runner, *settings: str, tolerate_missing: bool = False) -> None:
+    result = runner(["sysctl", "-w", *settings], COMMAND_TIMEOUT_S)
+    if result.returncode != 0 and not (tolerate_missing and "cannot stat" in result.stderr):
+        _succeeded(result, f"sysctl {' '.join(settings)}")
+
+
+def _add_rule(runner: Runner, host: HostInterface) -> None:
+    _ip(
+        runner,
+        f"rule add {host.address}",
+        "rule", "add", "from", f"{host.address}/32", "lookup", str(host.table),
+        "priority", str(host.table),
+    )  # fmt: skip
+
+
+def _create_host_interface(runner: Runner, host: HostInterface, bridge: str, subnet: str) -> None:
+    name = host.name
+    _ip(
+        runner,
+        f"link add {name}",
+        "link", "add", name, "link", bridge, "type", "macvlan", "mode", "bridge",
+    )  # fmt: skip
+    _ip(runner, f"link set {name} address", "link", "set", name, "address", host.mac)
+    # Before the interface is up: it must not answer ARP for another host's address, nor speak IPv6.
+    _sysctl(runner, f"net.ipv4.conf.{name}.arp_ignore=1")
+    _sysctl(runner, f"net.ipv6.conf.{name}.disable_ipv6=1", tolerate_missing=True)
+    _ip(runner, f"addr add {host.address}", "addr", "add", f"{host.address}/32", "dev", name)
+    _ip(runner, f"link set {name} up", "link", "set", name, "up")
+    _ip(
+        runner,
+        f"route replace table {host.table}",
+        "route", "replace", subnet, "dev", name, "src", host.address, "table", str(host.table),
+    )  # fmt: skip
+    _add_rule(runner, host)
+
+
+def _reconcile_host_interfaces(
+    runner: Runner, wanted: Sequence[HostInterface], bridge: str, subnet: str
+) -> None:
+    present, rules = _our_interfaces(runner), _our_rules(runner)
+    wanted_by_name = {host.name: host for host in wanted}
+    for name, mac in sorted(present.items()):
+        host = wanted_by_name.get(name)
+        if host is None or host.mac != mac:
+            _ip(runner, f"link del {name}", "link", "del", name)
+            del present[name]
+    for priority, address in sorted(rules.items()):
+        host = next((h for h in wanted if h.table == priority), None)
+        if host is None or host.address != address or host.name not in present:
+            _ip(runner, f"rule del {priority}", "rule", "del", "priority", str(priority))
+            del rules[priority]
+    if wanted:
+        _sysctl(runner, f"net.ipv4.conf.{bridge}.arp_ignore=1")
+    for host in wanted:
+        if host.name not in present:
+            _create_host_interface(runner, host, bridge, subnet)
+        elif host.table not in rules:
+            _add_rule(runner, host)
 
 
 def _remove_stale_tables(runner: Runner) -> None:
@@ -365,13 +495,14 @@ def _remove_stale_tables(runner: Runner) -> None:
             )
 
 
-def reconcile(runner: Runner, sessions: Sequence[LanSession], subnet: str) -> None:
-    """Make the tables, iptables rules and local routes of ours match `sessions`; run after nft
+def reconcile(runner: Runner, sessions: Sequence[LanSession], subnet: str, bridge: str) -> None:
+    """Make the tables, iptables rules and host interfaces of ours match `sessions`; run after nft
     loaded the ruleset (which already replaced our tables when a session exists).
 
-    Whatever is not ours stays: iptables rules without our comment, routes of another protocol.
+    Whatever is not ours stays: iptables rules without our comment, and interfaces and rules of
+    any other name or number.
     """
     if not sessions:
         _remove_stale_tables(runner)
     _reconcile_iptables(runner, _iptables_specs(_guests(sessions), subnet))
-    _reconcile_routes(runner, _hosts(sessions))
+    _reconcile_host_interfaces(runner, host_interfaces(sessions, subnet), bridge, subnet)

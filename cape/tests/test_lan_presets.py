@@ -5,6 +5,7 @@ from typing import Any
 
 import pytest
 
+from guest_engine import lan_mac
 from guest_engine.config import EngineConfig
 from guest_engine.lan_presets import PresetError, dns_records, load_presets
 
@@ -105,7 +106,8 @@ class TestShippedPresets:
                 for service in host.services
                 if service.kind == "smb"
             ]
-            assert unpatched and set(unpatched) == {preset.id == "legacy-office"}, preset.id
+            assert unpatched, preset.id
+            assert set(unpatched) == {preset.id == "legacy-office"}, preset.id
 
     def test_every_smb_host_has_an_account_and_every_host_a_banner(self):
         for preset in load_presets(SHIPPED_PRESETS, DEFAULT_SUBNET):
@@ -517,3 +519,80 @@ class TestConfiguration:
         config = EngineConfig.from_environment({"GUEST_LAN_PRESETS_DIR": "/elsewhere"})
 
         assert config.lan_presets_dir == Path("/elsewhere")
+
+
+class TestHostMacs:
+    def load_one(self, tmp_path, preset):
+        (loaded,) = load_presets(write_presets(tmp_path / "presets", preset), DEFAULT_SUBNET)
+        return loaded
+
+    def test_a_host_without_a_mac_gets_one_that_suits_its_role(self, tmp_path):
+        loaded = self.load_one(tmp_path, valid_preset())
+
+        server, printer = loaded.hosts
+        assert server.mac[:8] in lan_mac.SERVER_VENDORS
+        assert printer.mac[:8] in lan_mac.PRINTER_VENDORS
+
+    def test_the_default_is_the_same_on_every_load(self, tmp_path):
+        directory = write_presets(tmp_path / "presets", valid_preset())
+
+        first = load_presets(directory, DEFAULT_SUBNET)
+        second = load_presets(directory, "10.77.4.0/24")
+
+        assert [h.mac for h in first[0].hosts] == [h.mac for h in second[0].hosts]
+
+    def test_a_mac_in_the_file_is_kept_and_lowercased(self, tmp_path):
+        preset = mutated(lambda p: p["hosts"][0].update({"mac": "00:14:22:AA:BB:CC"}))
+
+        assert self.load_one(tmp_path, preset).hosts[0].mac == "00:14:22:aa:bb:cc"
+
+    @pytest.mark.parametrize(
+        ("mac", "fragment"),
+        [
+            ("52:54:00:12:34:56", "locally administered"),
+            ("00:0c:29:12:34:56", "virtual machine"),
+            ("01:00:5e:00:00:01", "multicast"),
+            ("not a mac", "six pairs"),
+        ],
+    )
+    def test_a_bad_mac_names_its_host_and_says_why(self, tmp_path, mac, fragment):
+        preset = mutated(lambda p: p["hosts"][0].update({"mac": mac}))
+
+        message = load_error(tmp_path, preset)
+
+        assert "hosts[0].mac" in message
+        assert fragment in message
+
+    def test_a_mac_that_is_not_text_is_refused(self, tmp_path):
+        preset = mutated(lambda p: p["hosts"][0].update({"mac": 12345}))
+
+        assert "hosts[0].mac" in load_error(tmp_path, preset)
+
+    def test_two_hosts_of_one_preset_may_not_share_a_mac(self, tmp_path):
+        def change(p):
+            for host in p["hosts"]:
+                host["mac"] = "00:14:22:aa:bb:cc"
+
+        message = load_error(tmp_path, mutated(change))
+
+        assert "00:14:22:aa:bb:cc" in message
+
+    def test_two_presets_may_not_share_a_mac(self, tmp_path):
+        first, second = valid_preset("one", 200), valid_preset("two", 216)
+        first["hosts"][0]["mac"] = second["hosts"][0]["mac"] = "00:14:22:aa:bb:cc"
+        second["domain"] = "other.test"
+        for host in second["hosts"]:
+            host["fqdn"] = host["fqdn"].replace("demo.test", "other.test")
+
+        assert "00:14:22:aa:bb:cc" in load_error(tmp_path, first, second)
+
+    def test_the_shipped_hosts_have_distinct_real_macs(self):
+        macs = [h.mac for p in load_presets(SHIPPED_PRESETS, DEFAULT_SUBNET) for h in p.hosts]
+
+        assert len(set(macs)) == len(macs)
+        assert all(lan_mac.mac_problem(mac) is None for mac in macs)
+
+    def test_an_analyst_is_not_shown_a_mac(self, tmp_path):
+        loaded = self.load_one(tmp_path, valid_preset())
+
+        assert all("mac" not in host for host in loaded.public()["hosts"])

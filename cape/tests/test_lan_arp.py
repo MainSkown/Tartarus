@@ -19,7 +19,8 @@ lan_arp = importlib.import_module("lan_arp")
 BRIDGE_MAC = "52:54:00:7c:43:d3"
 GUEST_MAC = "52:54:00:aa:bb:cc"
 GUEST = "192.168.150.12"
-HOSTS = ("192.168.150.208", "192.168.150.209")
+HOST_MACS = {"192.168.150.208": "00:14:22:aa:00:01", "192.168.150.209": "00:1b:a9:bb:00:02"}
+HOSTS = tuple(HOST_MACS.items())
 
 ARP_TABLE = f"""IP address       HW type     Flags       HW address            Mask     Device
 192.168.150.1    0x1         0x2         {BRIDGE_MAC}     *        tt-guest
@@ -56,10 +57,15 @@ def test_the_frame_is_an_ethernet_arp_request_from_the_fake_host_to_the_guest():
 
 
 def test_the_frame_is_never_a_broadcast():
-    frame = lan_arp.arp_request(mac(BRIDGE_MAC), HOSTS[0], mac(GUEST_MAC), GUEST)
+    frame = lan_arp.arp_request(mac(BRIDGE_MAC), HOSTS[0][0], mac(GUEST_MAC), GUEST)
 
     assert frame[:6] != b"\xff" * 6
     assert frame[:6] == mac(GUEST_MAC)
+
+
+def test_a_request_to_everyone_is_refused():
+    with pytest.raises(ValueError, match="never to everyone"):
+        lan_arp.arp_request(mac(BRIDGE_MAC), HOSTS[0][0], b"\xff" * 6, GUEST)
 
 
 @pytest.mark.parametrize("address", ["192.168.150", "192.168.150.300", "not an address", ""])
@@ -103,17 +109,16 @@ class Sent(list):
 def pulse(sent, *, table=ARP_TABLE, log=None, period=0.01):
     return lan_arp.ArpPulse(
         guest_address=GUEST,
-        host_addresses=HOSTS,
+        hosts=HOSTS,
         bridge="tt-guest",
         send=sent,
         read_arp_table=lambda: table,
-        read_bridge_mac=lambda: mac(BRIDGE_MAC),
         log=log or (lambda _message: None),
         period=period,
     )
 
 
-def test_one_request_per_fake_host_goes_to_the_guest():
+def test_one_request_per_fake_host_goes_to_the_guest_from_that_hosts_own_mac():
     sent = Sent()
 
     count = pulse(sent).announce()
@@ -124,6 +129,8 @@ def test_one_request_per_fake_host_goes_to_the_guest():
         bytes([192, 168, 150, 209]),
     ]
     assert {frame[:6] for frame in sent} == {mac(GUEST_MAC)}
+    assert [frame[6:12] for frame in sent] == [mac(HOST_MACS[a]) for a, _ in HOSTS]
+    assert [frame[22:28] for frame in sent] == [frame[6:12] for frame in sent]
 
 
 def test_nothing_is_sent_while_the_guest_has_no_known_address():
@@ -174,11 +181,10 @@ def test_an_unreadable_neighbor_table_sends_nothing_and_does_not_raise():
     sent = Sent()
     running = lan_arp.ArpPulse(
         guest_address=GUEST,
-        host_addresses=HOSTS,
+        hosts=HOSTS,
         bridge="tt-guest",
         send=sent,
         read_arp_table=unreadable,
-        read_bridge_mac=lambda: mac(BRIDGE_MAC),
         log=lambda _message: None,
         period=0.01,
     )
@@ -240,7 +246,7 @@ def test_a_session_gets_a_pulse_with_its_guest_and_its_hosts(announcements):
     [only] = FakePulse.instances
     assert only.started == 1
     assert only.options["guest_address"] == GUEST
-    assert tuple(only.options["host_addresses"]) == HOSTS
+    assert tuple(only.options["hosts"]) == HOSTS
     assert only.options["bridge"] == "tt-guest"
 
 

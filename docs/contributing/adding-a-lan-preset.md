@@ -60,6 +60,7 @@ The shipped presets are the examples: `guest/lan-presets/small-office.json`, `fl
 | `hosts[].host_offset` | yes | An integer from **200 to 247**, the fake LAN block. The address is the offset in the guest subnet (`GUEST_SUBNET`, which must be a `/24`) |
 | `hosts[].role` | yes | Lower case, the same pattern as `id`. Shown in the GUI |
 | `hosts[].os_banner` | yes | Non-empty text. The MSSQL service answers its version query with it |
+| `hosts[].mac` | no | The host's MAC address, six lower-case hexadecimal pairs with colons. It must be unicast and globally administered (not `52:54:00`, QEMU's, which no vendor owns) and not a virtualization vendor's (VMware, VirtualBox, Hyper-V, Xen, Parallels). Without it the MAC is derived from the host's name and `role`, so it never changes. Every MAC must be unique across presets |
 | `hosts[].accounts` | no | A list of `{user, password}`. Each `user` is listed once per host. A host that serves `smb` needs at least one |
 | `hosts[].services` | yes | A non-empty list of `{kind, port, options}` |
 | `services[].kind` | yes | One of `smb`, `rdp`, `winrm`, `ssh`, `ldap`, `mssql` |

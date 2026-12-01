@@ -5,10 +5,11 @@ guest on the fake LAN had an empty table and a sample that reads it (`arp -a`, `
 choose its targets found no one. While a session is open, each fake host sends the guest an ARP
 request. Windows answers it and remembers the sender, which is how a real LAN fills the table.
 
-The requests go to the guest's own MAC address and never to the broadcast address, so another guest
-on the bridge never sees a host of a preset it was not given. They come from the container, so they
-do not pass the bridge's from-guest checks. Every fake host has the bridge's MAC, as it does when
-it answers ARP itself (docs/features/fake-lan.md).
+A request comes from the host's own MAC address, the one its interface answers ARP with
+(`guest_engine/lan_firewall.py`), so the entry the guest keeps is the one it would learn by asking.
+It goes to the guest's own MAC address and never to the broadcast address, so another guest on the
+bridge never sees a host of a preset it was not given. It comes from the container, so it does not
+pass the bridge's from-guest checks.
 """
 
 import ipaddress
@@ -112,11 +113,6 @@ def _read_arp_table() -> str:
         return table.read()
 
 
-def _read_bridge_mac(bridge: str) -> bytes:
-    with open(f"/sys/class/net/{bridge}/address", encoding="ascii") as address:
-        return bytes.fromhex(address.read().strip().replace(":", ""))
-
-
 class ArpPulse:
     """Repeats `announce` every `period` seconds on a thread of its own until `stop`."""
 
@@ -124,21 +120,21 @@ class ArpPulse:
         self,
         *,
         guest_address: str,
-        host_addresses: Iterable[str],
+        hosts: Iterable[tuple[str, str]],
         bridge: str,
         send: Callable[[bytes], None] | None = None,
         read_arp_table: Callable[[], str] = _read_arp_table,
-        read_bridge_mac: Callable[[], bytes] | None = None,
         log: Log = lambda _message: None,
         period: float = PERIOD_S,
     ) -> None:
         self._guest = guest_address
-        self._hosts = tuple(host_addresses)
+        self._hosts = tuple(
+            (address, bytes.fromhex(mac.replace(":", ""))) for address, mac in hosts
+        )
         self._bridge = bridge
         self._sender = PacketSender(bridge)
         self._send = send if send is not None else self._sender
         self._read_arp_table = read_arp_table
-        self._read_bridge_mac = read_bridge_mac or (lambda: _read_bridge_mac(bridge))
         self._log = log
         self._period = period
         self._stopped = threading.Event()
@@ -152,14 +148,13 @@ class ArpPulse:
             guest_mac = mac_in_arp_table(self._read_arp_table(), self._guest, self._bridge)
             if guest_mac is None:
                 return 0
-            bridge_mac = self._read_bridge_mac()
-            return sum(self._send_one(bridge_mac, guest_mac, host) for host in self._hosts)
+            return sum(self._send_one(mac, guest_mac, address) for address, mac in self._hosts)
         except (OSError, ValueError) as failure:
             self._fail(failure)
             return 0
 
-    def _send_one(self, bridge_mac: bytes, guest_mac: bytes, host: str) -> int:
-        self._send(arp_request(bridge_mac, host, guest_mac, self._guest))
+    def _send_one(self, host_mac: bytes, guest_mac: bytes, host_address: str) -> int:
+        self._send(arp_request(host_mac, host_address, guest_mac, self._guest))
         self._failing = False
         return 1
 
@@ -209,10 +204,10 @@ class ArpAnnouncements:
         self._pulses: dict[str, _Pulse] = {}
         self._lock = threading.Lock()
 
-    def start(self, key: str, guest_address: str, host_addresses: Iterable[str]) -> None:
+    def start(self, key: str, guest_address: str, hosts: Iterable[tuple[str, str]]) -> None:
         pulse = self._pulse_factory(
             guest_address=guest_address,
-            host_addresses=tuple(host_addresses),
+            hosts=tuple(hosts),
             bridge=self._bridge,
             log=self._log,
         )

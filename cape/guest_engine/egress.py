@@ -11,7 +11,8 @@ output hook, default deny, keyed on the process user, applied before supervisord
   query name can carry data out. The entrypoint pins the one name CAPE needs (`bin/pin-host`);
 - loopback is otherwise open to everyone (CAPE's API, guacd's VNC, the resolver for root);
 - replies on connections other containers or guests opened to this one are accepted;
-- anything leaving through the guest bridge is accepted, whoever sends it;
+- anything leaving through the guest bridge, or a fake host's own interface, is accepted, whoever
+  sends it (a fake host's replies are untracked, so `established` does not cover them);
 - `cape` reaches the CAPE database and nothing else;
 - root reaches https on public addresses only (the debug-symbol fetch from Microsoft's server);
 - everything else is rejected at once, so a program that tries gets an error instead of a hang.
@@ -33,6 +34,7 @@ from guest_engine.firewall import (
     nft_chain,
     nft_set,
 )
+from guest_engine.lan_firewall import HOST_INTERFACE_WILDCARD
 from guest_engine.lan_session import LAN_SIM_UID
 from guest_engine.media import Runner
 from guest_engine.registry import write_atomically
@@ -85,6 +87,7 @@ def render_egress_ruleset(policy: EgressPolicy) -> str:
             'oifname "lo" accept',
             "ct state established,related accept",
             f'oifname "{checked.bridge}" accept',
+            f'oifname "{HOST_INTERFACE_WILDCARD}" accept',
             f"meta skuid {checked.cape_user} ip daddr {checked.database_network} "
             f"tcp dport {DATABASE_PORT} accept",
             f"meta skuid {ROOT_UID} ip daddr != @not_public tcp dport {HTTPS_PORT} accept",

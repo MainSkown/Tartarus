@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from guest_engine import lan_mac
 from guest_engine.lan_block import address_at, block_of
 from guest_engine.profile import SLUG, _Reader
 
@@ -46,6 +47,7 @@ class Host:
     os_banner: str
     accounts: tuple[Account, ...]
     services: tuple[Service, ...]
+    mac: str = ""
 
     def serves(self, kind: str) -> bool:
         return any(service.kind == kind for service in self.services)
@@ -175,11 +177,23 @@ def _host(reader: _Reader, domain: str, subnet: str) -> Host:
         os_banner=reader.string("os_banner"),
         accounts=_accounts(reader),
         services=_services(reader),
+        mac=_mac(reader, fqdn),
     )
     reader.done()
     if host.serves("smb") and not host.accounts:
         reader.fail("accounts", "a host that serves smb needs at least one account")
     return host
+
+
+def _mac(reader: _Reader, fqdn: str) -> str:
+    """The host's `mac` from the file, checked, or the default for its name and role."""
+    role = reader.value("role")
+    if reader.value("mac") is None:
+        return lan_mac.default_mac(fqdn, role if isinstance(role, str) else "")
+    given = reader.string("mac")
+    if given and (problem := lan_mac.mac_problem(given)):
+        reader.fail("mac", problem)
+    return lan_mac.normalised(given)
 
 
 def _resolve(reader: _Reader, offset: int, subnet: str) -> str:
@@ -243,6 +257,7 @@ def _shares(reader: _Reader) -> list[str]:
 def _check_unique(presets: Mapping[Path, Preset]) -> None:
     fqdn_owner: dict[str, str] = {}
     address_owner: dict[str, str] = {}
+    mac_owner: dict[str, str] = {}
     for file, preset in presets.items():
         problems: dict[str, str] = {}
         for index, host in enumerate(preset.hosts):
@@ -252,6 +267,10 @@ def _check_unique(presets: Mapping[Path, Preset]) -> None:
             if (other := address_owner.setdefault(host.address, here)) != here:
                 problems[f"hosts[{index}].host_offset"] = (
                     f"address {host.address} is also used by {other}"
+                )
+            if (other := mac_owner.setdefault(host.mac, here)) != here:
+                problems[f"hosts[{index}].mac"] = (
+                    f"{host.mac} is also used by {other}; set a different `mac` on one of them"
                 )
         if problems:
             raise PresetError(str(file), problems)

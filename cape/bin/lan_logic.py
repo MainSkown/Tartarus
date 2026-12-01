@@ -75,7 +75,7 @@ CREATED = 201
 class Announcements(Protocol):
     """What a session needs of the fake hosts' ARP announcements (bin/lan_arp.py)."""
 
-    def start(self, key: str, guest_address: str, host_addresses: Sequence[str]) -> None: ...
+    def start(self, key: str, guest_address: str, hosts: Sequence[tuple[str, str]]) -> None: ...
 
     def stop(self, key: str) -> None: ...
 
@@ -230,7 +230,8 @@ class LanSessions:
                 return self._abandon(key, _explain(error), redact)
         answer = self._answer_when_listening(key, guest, preset.id, redact)
         if answer[0] == CREATED and self._announcements is not None:
-            self._announcements.start(key, address, [target.address for target in session.targets])
+            hosts = [(target.address, target.mac) for target in session.targets]
+            self._announcements.start(key, address, hosts)
         return answer
 
     def _preset(self, preset_id: str) -> Preset:
@@ -434,7 +435,7 @@ def _open_request(body: Mapping[str, Any]) -> tuple[str, str, str]:
 
 def _lan_session(key: str, address: str, preset: Preset) -> LanSession:
     targets = tuple(
-        LanTarget(host.address, tuple(service.port for service in host.services))
+        LanTarget(host.address, tuple(service.port for service in host.services), host.mac)
         for host in preset.hosts
     )
     return LanSession(key, address, targets)

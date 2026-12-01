@@ -67,6 +67,10 @@ reaches() { # scenario name
     [[ -n $TABLES_GONE ]] && return 0
     [[ $DENIED == *" $name "* ]] && return 1
     [[ $EXTRA == *" $name "* || $ALLOWED == *" $name "* ]] && return 0
+    # The fake hosts announce themselves to their session's guest, which then holds their entries in any
+    # scenario; `no-announce` is a guest the last announcement has not reached.
+    [[ -e $f/no-announce && $name == lan-*-arp ]] && ! is_route "$scenario" && return 1
+    [[ -n $SESSION_PRESET && $name == lan-*-arp ]] && fake_name_allowed "$name" "$SESSION_PRESET" && return 0
     [[ -n $SESSION_PRESET && $name == lan-* ]] && is_route "$scenario" && fake_name_allowed "$name" "$SESSION_PRESET"
 }
 
@@ -555,6 +559,15 @@ test_two_guests_with_sessions_for_different_presets_reach_exactly_their_own_host
         expect_line "[ OK ] lab1 with a small-office session beside a guest with a flat-home session on route $route: every probe answers as expected" &&
             expect_line "[ OK ] lab5 with a flat-home session beside a guest with a small-office session on route $route: every probe answers as expected" || return 1
     done
+}
+
+test_an_arp_entry_only_an_announcement_explains_is_not_judged_either_way() {
+    run_verify lab1 lab5
+    expect_status 0 || return 1
+    fixture no-announce 1
+    run_verify lab1 lab5
+    expect_status 0 &&
+        expect_line "[ OK ] lab1 with a small-office LAN session taking the fake address 192.168.150.200 as its own"
 }
 
 test_fails_when_a_guest_reaches_the_hosts_of_the_preset_of_the_other_one() {

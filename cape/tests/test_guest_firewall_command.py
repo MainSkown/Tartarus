@@ -7,7 +7,7 @@ import pytest
 from fixtures.guest_samples import make_guest
 from test_control_http import load_script
 from test_guest_firewall import ROUTES, STARTED_XML
-from test_lan_firewall import DC, GUEST_A, SESSION_A, FakeContainer, LanSession, LanTarget
+from test_lan_firewall import DC, GUEST_A, SESSION_A, FakeContainer, LanSession, lan_target
 from test_port_isolation import Bridge
 
 from guest_engine.firewall import PortLedger
@@ -19,7 +19,7 @@ from guest_engine.registry import Registry
 guest_firewall = load_script("guest-firewall")
 
 # A second session on the same guest: analyses never share one, but the listing must not care.
-SESSION_B_ON_LAB1 = LanSession("task-2", GUEST_A, (LanTarget("192.168.150.202", (9100,)),))
+SESSION_B_ON_LAB1 = LanSession("task-2", GUEST_A, (lan_target("192.168.150.202", (9100,)),))
 ENVIRONMENT = {"GUEST_SUBNET": "192.168.150.0/24", "GUEST_GATEWAY_IP": "192.168.150.1"}
 
 
@@ -192,7 +192,7 @@ def test_init_closes_every_session_a_dead_container_left_and_removes_what_it_add
     assert run("init") == 0
 
     assert LanLedger(paths.state / "lan").sessions() == []
-    assert nft.state() == ([], {"INPUT": [], "OUTPUT": []}, {})
+    assert nft.state() == ([], {"INPUT": [], "OUTPUT": []}, {}, {})
     assert "lan_tcp" not in nft.rulesets[-1]
 
 
@@ -300,7 +300,7 @@ def test_lan_close_removes_what_the_session_needed_and_prints_nothing(container,
     assert run("lan-close", "task-1") == 0
 
     assert LanLedger(paths.state / "lan").sessions() == []
-    assert nft.state() == ([], {"INPUT": [], "OUTPUT": []}, {})
+    assert nft.state() == ([], {"INPUT": [], "OUTPUT": []}, {}, {})
     assert capsys.readouterr() == ("", "")
 
 

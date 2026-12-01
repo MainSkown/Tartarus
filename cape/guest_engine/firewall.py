@@ -185,10 +185,11 @@ def _inet_table(
     policy: FirewallPolicy, owned: Sequence[tuple[GuestPort, str]], lan: LanFragments
 ) -> str:
     bridge, gateway = policy.bridge, policy.gateway
+    ingress = "".join(f' iifname != "{name}"' for name in lan.extra_ingress)
     guest_input = nft_chain(
         "input",
         [
-            f'iifname != "{bridge}" return',
+            f'iifname != "{bridge}"{ingress} return',
             "ct state established,related accept",
             *lan.input_rules,
             f"ip daddr {gateway} tcp dport {{ {_port_list(GATEWAY_TCP_PORTS)} }} accept",
@@ -202,6 +203,8 @@ def _inet_table(
     guest_forward = nft_chain(
         "forward",
         [
+            # What arrives on a fake host's interface is for the host, never to be forwarded.
+            *(f'iifname "{name}" counter drop' for name in lan.extra_ingress),
             f'iifname != "{bridge}" return',
             "ip saddr != @guest_addresses counter drop",
             f'oifname "{bridge}" counter drop',
@@ -475,4 +478,4 @@ class GuestFirewall:
         if result.returncode != 0:
             raise RuntimeError(f"nft refused the guest firewall: {result.stderr.strip()}")
         if self._lan_ledger is not None:
-            reconcile(self._runner, sessions, self._policy.subnet)
+            reconcile(self._runner, sessions, self._policy.subnet, self._policy.bridge)
