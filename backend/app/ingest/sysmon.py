@@ -32,6 +32,7 @@ from app.ingest.sysmon_processes import (
     SampleProcesses,
     guest_time,
 )
+from app.ingest.sysmon_services import registered_commands
 from app.ingest.windows_events import WindowsEvent, read_windows_events
 
 SOURCE = "sysmon"
@@ -78,7 +79,8 @@ class SysmonNormalizer:
             (process.identity for process in processes), created_children(calls)
         )
         ledger = ProcessLedger.read(read_windows_events(path), offset)
-        noise = NoiseFilter(sample_tree_of(sample, ledger, sample_file_name(report)), ledger)
+        tree = sample_tree_of(sample, ledger, sample_file_name(report), registered_commands(calls))
+        noise = NoiseFilter(tree, ledger)
         kept = sorted(
             _screened(read_windows_events(path), noise, offset, context.started_at, dropped),
             key=lambda item: (item.moment, item.position),

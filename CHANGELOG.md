@@ -57,6 +57,10 @@ milestone was built is in [docs/history](docs/history/README.md).
 
 ### Fixed
 
+- A service the sample installs is now part of the analysis. Its processes and connections were dropped as Windows
+  background, so a worm that spreads from its service was missing from the process tree and its fake-LAN events named
+  no process. The analysis also no longer ends early while only that service is running: once the sample starts a
+  service, the run lasts to its timeout.
 - Defender's verdict no longer says "clean" when Defender removed the file run out of a zip submission.
 - The safety guide no longer says every route records a PCAP: `NONE` and `DROP` record none.
 

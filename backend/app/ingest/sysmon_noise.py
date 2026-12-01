@@ -4,7 +4,8 @@ Windows background is 85 to 99% of a log (docs/history/m8-spikes/S1-findings.md,
 analysis keeps what the sample did. An event is kept when
 
 1. its acting process is in the sample's tree: a process capemon monitored (matched by pid and
-   image name) or anything started by one (`ParentProcessGuid`), or
+   image name), a service the sample registered and `services.exe` started
+   (`app.ingest.sysmon_services`), or anything started by one of those (`ParentProcessGuid`), or
 2. it names a sample process as the target (EID 8 and 10) and the actor is not CAPE's tooling, or
 3. it names no process at all (the WMI events), or none that can be identified.
 
@@ -30,6 +31,7 @@ seen. Only a report that names no sample keeps everything but the tooling.
 """
 
 import re
+from collections.abc import Collection
 
 from app.ingest.ecs import base_name
 from app.ingest.sysmon_processes import (
@@ -40,6 +42,7 @@ from app.ingest.sysmon_processes import (
     Subject,
     acting_and_target,
 )
+from app.ingest.sysmon_services import started_as_service
 
 TOOLING = "cape-tooling"
 BACKGROUND = "windows-background"
@@ -90,12 +93,16 @@ def is_monitor_artefact(path: str | None) -> bool:
 
 
 def sample_tree_of(
-    sample: SampleProcesses, ledger: ProcessLedger, sample_name: str | None
+    sample: SampleProcesses,
+    ledger: ProcessLedger,
+    sample_name: str | None,
+    service_commands: Collection[str] = (),
 ) -> SampleTree:
-    """The sample's processes: capemon's, or, when it monitored none, the ones that launched
-    `sample_name` according to the log itself."""
+    """The sample's processes: capemon's and the services it registered, or, when capemon
+    monitored none, the ones that launched `sample_name` according to the log itself."""
     if sample or sample_name is None:
-        return SampleTree(sample, ledger)
+        services = started_as_service(ledger, service_commands)
+        return SampleTree(sample, ledger, seeds=services or None)
     return SampleTree(sample, ledger, seeds=_launched_as(sample_name, ledger))
 
 

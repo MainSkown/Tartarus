@@ -8,6 +8,7 @@ events enrich them.
 
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, field, replace
+from itertools import chain
 from typing import Any
 
 from app.ingest.attribution import ProcessAttribution, endpoint_key
@@ -17,6 +18,7 @@ from app.ingest.lan_fields import lan_section
 from app.ingest.lan_sim_derived import derived_events
 from app.ingest.lan_sim_log import LOG, LanLog, LogRecord, SessionEnd, read_lan_log
 from app.ingest.protocol import IngestContext, LanHost
+from app.ingest.sysmon import SysmonNormalizer
 
 SOURCE = "lan-sim"
 MODULE = "lan-sim"
@@ -75,7 +77,9 @@ class LanSimNormalizer:
         log = _read(context)
         self.session_end = log.session_end
         capemon_events = list(CapemonNormalizer().normalise(report, context))
-        attribution = ProcessAttribution(capemon_events)
+        # Sysmon also names the processes capemon cannot follow, such as the sample's services.
+        sysmon_events = SysmonNormalizer().normalise(report, context) if log.records else ()
+        attribution = ProcessAttribution(chain(capemon_events, sysmon_events))
         factory = EventFactory(context, source=SOURCE, source_file=SOURCE_FILE, module=MODULE)
         built = [_event(factory, record, context, attribution) for record in log.records]
         yield from built
@@ -106,7 +110,7 @@ def _event(
         found = attribution.lookup(endpoint_key(record.destination.ip, record.destination.port))
         if found is not None:
             sections["process"] = dict(found.process)
-            related["events"] = [found.capemon_event_id]
+            related["events"] = [found.event_id]
     if related:
         sections["related"] = related
     return factory.build(

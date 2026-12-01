@@ -66,7 +66,7 @@ def _build(
     found = attribution.lookup(candidate.attribution_key) if candidate.attribution_key else None
     if found is not None:
         sections["process"] = dict(found.process)
-        related["events"] = [found.capemon_event_id]
+        related["events"] = [found.event_id]
     if related:
         sections["related"] = related
     return factory.build(

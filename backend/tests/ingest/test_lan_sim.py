@@ -26,6 +26,7 @@ from tests.ingest.lan_sim_cases import (
     write_log,
 )
 from tests.ingest.reports import call, process, report_of
+from tests.ingest.sysmon_cases import analysis_with, event_xml, guid
 
 Event = dict[str, Any]
 NO_REPORT: dict[str, Any] = {}
@@ -419,6 +420,57 @@ def test_an_event_of_another_port_of_the_same_host_is_not_attributed_by_a_connec
     tmp_path: Path,
 ) -> None:
     report = report_of_process(7, connect(FILE_SERVER, 3389, 0.5))
+
+    [event] = normalise(tmp_path, [login()], report)
+
+    assert "process" not in event
+
+
+SERVICE_COMMAND = "C:\\Temp\\p7.exe -m worker"
+
+
+def sysmon_record(event_id: int, record_id: int, **data: str | int) -> str:
+    moment = at(0.5).strftime("%Y-%m-%d %H:%M:%S.000")
+    return event_xml(event_id, record_id, moment, {"UtcTime": moment, **data})
+
+
+def service_connected_in_sysmon(root: Path, address: str, port: int) -> None:
+    """A process `services.exe` started, which capemon never saw, connecting to `address`."""
+    actor = {"ProcessGuid": guid(3), "ProcessId": 900, "Image": "C:\\Temp\\p7.exe"}
+    analysis_with(
+        root,
+        sysmon_record(
+            1,
+            1,
+            **actor,
+            CommandLine=SERVICE_COMMAND,
+            ParentProcessGuid=guid(99),
+            ParentProcessId=650,
+            ParentImage="C:\\Windows\\System32\\services.exe",
+        ),
+        sysmon_record(3, 2, **actor, DestinationIp=address, DestinationPort=port, Protocol="tcp"),
+    )
+
+
+def test_an_event_takes_the_process_sysmon_saw_connect_when_capemon_saw_none(
+    tmp_path: Path,
+) -> None:
+    registers = call("CreateServiceA", {"ServiceName": "svc", "BinaryPathName": SERVICE_COMMAND})
+    service_connected_in_sysmon(tmp_path, FILE_SERVER, 445)
+
+    [event] = normalise(tmp_path, [login()], report_of_process(7, registers))
+
+    assert event["process"]["pid"] == 900
+    assert event["process"]["name"] == "p7.exe"
+    assert len(event["related"]["events"]) == 1
+
+
+def test_a_process_sysmon_saw_and_one_capemon_saw_leave_the_event_unattributed(
+    tmp_path: Path,
+) -> None:
+    registers = call("CreateServiceA", {"ServiceName": "svc", "BinaryPathName": SERVICE_COMMAND})
+    service_connected_in_sysmon(tmp_path, FILE_SERVER, 445)
+    report = report_of_process(7, registers, connect(FILE_SERVER, 445, 0.5))
 
     [event] = normalise(tmp_path, [login()], report)
 

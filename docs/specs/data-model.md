@@ -426,8 +426,9 @@ streaming parse per pass, never the whole log in memory. `event.module: sysmon`,
   process capemon knows nothing about takes its EID 1 time as start.
 - **Noise.** Windows background is 85 to 99% of a log, so only the sample's events are kept
   (`app/ingest/sysmon_noise.py`, rule in its docstring; reasons are counted on `SysmonNormalizer.dropped`):
-  1. the acting process is in the sample's tree: a capemon-monitored process (pid + image name) or any
-     descendant by `ParentProcessGuid`; or it names such a process as the **target** (EID 8, 10) and the actor
+  1. the acting process is in the sample's tree: a capemon-monitored process (pid + image name), a service the
+     sample registered (below), or any descendant of either by `ParentProcessGuid`; or it names such a process as the
+     **target** (EID 8, 10) and the actor
      is not CAPE's tooling; or it names no (identifiable) process, as the WMI events;
   2. dropped `cape-tooling`: the agent (`pythonw.exe`), `inject-*.exe` and the executables under
      `C:\<6 to 10 chars>\bin|dll|data|lib|modules|CAPE` the injector is renamed to, `PPLinject*`, `wevtutil.exe`, Sysmon's
@@ -438,6 +439,12 @@ streaming parse per pass, never the whole log in memory. `event.module: sysmon`,
   4. dropped `windows-background`: everything else; `sysmon-service` (EID 4, 16) and `unmapped-event` (any other id)
      are counted apart.
   A process the log never saw start is matched by pid alone (a reused pid is kept).
+- **Services** (`app/ingest/sysmon_services.py`). capemon cannot load into `services.exe` (a protected process), so
+  a service the sample installs runs unmonitored. A process counts as the sample's when `services.exe` started it with
+  the command line a monitored process passed as `BinaryPathName` to a successful `CreateService` or
+  `ChangeServiceConfig` call (compared without case, with `%COMSPEC%`, `%SystemRoot%` and `%windir%` expanded).
+  Windows' shared `svchost.exe` is never taken, so a service that is a DLL in it stays unseen, as does one
+  registered by writing the registry directly. Scheduled tasks and WMI process creation are not covered.
   When capemon monitored no process at all (`behavior.processes` empty or absent: Defender removed the sample before
   it ran, or the monitor never attached) the tree is seeded from Sysmon's own EID 1 instead: the processes whose
   image file name is the sample's (`target.file.name`; CAPE runs it as `%TEMP%\<name>`) or whose command line
@@ -557,8 +564,9 @@ Every event also has `source.ip/port`, `destination.ip/port` and `destination.do
 and `.role` and `.preset` from the preset. The id is `sha1(analysis, "lan-sim", "events", line number)`, so
 a skipped line moves no other id. No event has `process.command_line`: no process is involved in a request.
 
-- **Attribution.** As `cape-network`: `process.*` only when exactly one process has a capemon `connect` to the
-  event's `(destination ip, port)`, listed in `related.events`. No `connect`, or two processes, no process.
+- **Attribution.** `process.*` only when exactly one process explains the event's `(destination ip, port)`: a capemon
+  `connect` or a kept Sysmon network connection (EID 3), the only record of an unmonitored service. The first such
+  event is listed in `related.events`. None, or two processes, no process.
 - **Flows are not repeated.** The flows to fake hosts are the connection events the other sources already produce
   (`cape-network`'s flows, Sysmon's, capemon's; same count with and without the log), flagged with `tartarus.lan.simulated`, `.host`, `.role`, `.preset`; `lan-sim` events
   enrich them and are not rows of the Network tab.

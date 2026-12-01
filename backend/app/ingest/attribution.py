@@ -1,4 +1,5 @@
-"""Which process did a network record come from, when the capemon events say so exactly."""
+"""Which process did a network record come from, when the events of a source that names processes
+(capemon, Sysmon) say so exactly."""
 
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
@@ -17,7 +18,7 @@ Key = tuple[str, ...]
 @dataclass(frozen=True)
 class Attribution:
     process: Mapping[str, Any]
-    capemon_event_id: str
+    event_id: str
 
 
 def dns_key(name: str) -> Key:
@@ -64,9 +65,9 @@ def without_repeated_capemon_rows[E: Mapping[str, Any]](events: Sequence[E]) -> 
 class ProcessAttribution:
     """Answers only when exactly one process explains the key; two candidates mean no answer."""
 
-    def __init__(self, capemon_events: Iterable[Mapping[str, Any]]) -> None:
+    def __init__(self, events: Iterable[Mapping[str, Any]]) -> None:
         self._by_key: dict[Key, list[Mapping[str, Any]]] = {}
-        for event in capemon_events:
+        for event in events:
             key = key_of(event) if "process" in event else None
             if key is not None:
                 self._by_key.setdefault(key, []).append(event)
