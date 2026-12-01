@@ -43,7 +43,7 @@ the entrypoint exports.
 | `routing.conf` | `route = inetsim`; `no_local_routing = no` (`yes` needs a VRF and the host's `vrf` module); `internet = eth0`; RFC1918 and Docker `reject_segments` (CAPE's own copy; the guest firewall enforces the same list, plus the container's networks, ahead of it). `inetsim` and `internet` are both exercised by `make verify-isolation`, and a real analysis ran on each. |
 | `api.conf` | Token auth on; `cuckoostatus` and `machinelist` enabled (both ship off); `[taskdelete] enabled = yes`, because `tasks/delete` answers "Task Deletion API is Disabled" by default; `ratelimit = no`, since token auth otherwise throttles the backend to 5 requests a minute. |
 | `web.conf` | `[guacamole] enabled = yes` so CAPE records each guest's VNC port. `guacd` binds the internal address only. The backend uses `cape:4822` itself; CAPE's own Guacamole view is unused. |
-| `auxiliary.conf` | `[sniffer] interface = tt-guest`, and `[event_logs] enabled = yes` for the host-side [event logs module](#event-logs-module). The guest-side `[auxiliary_modules]` list and `sysmon_windows = no` are left alone: Sysmon's log is exported by the module, not by CAPE's own `sysmon` auxiliary (which clears the log before it installs). The ETW modules are dropped from v1 ([M8 plan](../history/m8-event-sources.md)); `QemuScreenshots` is unchanged. Sysmon's events are a final-phase source with no live forwarder (decided 2026-10-17, [v1 open question 3](../features/tartarus-v1.md#open-questions)). |
+| `auxiliary.conf` | `[sniffer] interface = tt-guest`, and `[event_logs] enabled = yes` for the host-side [event logs module](#event-logs-module). The guest-side `[auxiliary_modules]` list and `sysmon_windows = no` are left alone: Sysmon's log is exported by the module, not by CAPE's own `sysmon` auxiliary (which clears the log before it installs). The ETW modules are dropped from v1 ([M8 plan](../history/m8-event-sources.md)); `QemuScreenshots` is unchanged. Sysmon's events are a final-phase source (decided 2026-10-17, [v1 open question 3](../features/tartarus-v1.md#open-questions)) except process creations, which are followed live (2026-12-01, see the [event logs module](#event-logs-module)). |
 | `processing.conf`, `memory.conf` | CAPE's own memory module stays off; Volatility3 is installed in CAPE's venv and run by the [control service](#the-control-service) instead ("Memory analysis"). `virustotal` and the `url_analysis` whois lookup are switched off in `cape/conf/processing.conf` (CAPE's defaults turn them on), so no sample data leaves the host; the one outbound request is the symbol fetch, which sends only a PDB id ("Symbols"). |
 | `reporting.conf` | `jsondump` on (its default), `mongodb` off, `callback` off. The callback had the `cape` user open a connection to the backend's API, which the [egress rules](../security.md#layers) do not allow; the backend polls the task's status instead. |
 
@@ -97,6 +97,14 @@ a channel is added with one line. Sysmon is optional: a guest without it (an ado
 - **Settle wait.** For Defender, `stop()` re-exports every 3 s until each detection (event 1116) has a closing
   event (1117, 1118 or 1119) with the same `Detection ID`, up to 30 s: Defender quarantines a file about 10 s
   after it detects it (worst seen 17.5 s). Sysmon never waits.
+- **Live process records.** While the run lasts, a thread started at the end of `start()` asks the agent every 3 s
+  for the Sysmon records after the baseline whose id is 1 (process created) or 5 (process terminated) and appends
+  each, verbatim and in record order, to `live/sysmon.xml` in the analysis folder: an `<Events>` document that is
+  never closed. The backend's live collector tails it (see [data model](data-model.md#sysmon-sysmonsysmonxml)).
+  `stop()` stops and joins the thread (up to 15 s) before the final export, so the two never use the agent at once.
+  A failed poll is logged and the next one tried; it never adds to `missing_exports`, and the final export stays the
+  source of truth. The polls start `wevtutil.exe` in the guest, which Sysmon logs; the ingest drops it as CAPE's
+  tooling.
 - **Always a file.** An export that ran but found nothing is written as an empty `<Events>` document, which says
   "Defender had nothing to say", as opposed to a missing file, which says "no export". Output that is not a
   well-formed `<Events>` document is not written; control characters XML forbids are dropped first.

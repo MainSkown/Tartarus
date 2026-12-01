@@ -3,6 +3,10 @@
 A host-side auxiliary: it keeps working when the guest analyzer dies before it starts its own
 modules (Defender kills it on the first read of a detected sample). Each channel is exported as
 `<Events>` XML into the analysis folder, only the records written since `start()`.
+
+While the run lasts, Sysmon's process creations and terminations are also appended to
+`live/sysmon.xml` as they happen, for the live view: services.exe starts processes capemon never
+monitors, and the final export would show them only after the run.
 """
 
 import base64
@@ -46,6 +50,9 @@ STOP_BUDGET_S = 180
 # the worst seen was 17.5 s.
 SETTLE_CAP_S = 30
 SETTLE_POLL_S = 3
+LIVE_POLL_S = 3
+LIVE_POLL_TIMEOUT_S = 10
+LIVE_STOP_JOIN_S = 15
 
 # The agent splits commands POSIX-style: paths take forward slashes and a literal
 # backslash is doubled.
@@ -56,6 +63,9 @@ SYSMON_EXE = "C:/Windows/Sysmon64.exe"
 ANSI_CODE_PAGE_KEY = r"HKLM\\SYSTEM\\CurrentControlSet\\Control\\Nls\\CodePage"
 
 MISSING_EXPORTS_FILE = "aux/event_logs.json"
+LIVE_FEED_FILE = "live/sysmon.xml"
+LIVE_FEED_HEADER = b"<Events>\n"
+PROCESS_EVENTS = "(EventID=1 or EventID=5)"
 EMPTY_EVENTS = b"<Events>\n</Events>\n"
 XML_FORBIDDEN_CONTROL_CHARACTERS = re.compile(rb"[\x00-\x08\x0b\x0c\x0e-\x1f]")
 EVENT = re.compile(rb"<Event[ >].*?</Event>", re.DOTALL)
@@ -278,6 +288,14 @@ def every_detection_closed(document: bytes) -> bool:
     return detected <= closed
 
 
+def wevtutil_export_command(channel_name: str, query: str) -> str:
+    return f'{WEVTUTIL} query-events "{channel_name}" /e:Events /format:xml /query:"{query}"'
+
+
+def ansi_to_utf8(raw: bytes, codec: str | None) -> bytes:
+    return raw.decode(codec or "ascii", "replace").encode()
+
+
 def powershell_command(script: str) -> str:
     encoded = base64.b64encode(script.encode("utf-16-le")).decode()
     return f"{POWERSHELL} -NoProfile -EncodedCommand {encoded}"
@@ -347,6 +365,19 @@ class EventLogCollector:
             with self._recorded_failure(channel, "the baseline could not be read"):
                 baseline = self._baseline(channel, budget)
             self._baselines[channel.name] = baseline
+
+    def live_process_feed(self, target: Path) -> "LiveProcessFeed | None":
+        baseline = self._baselines.get(SYSMON.name)
+        if baseline is None:
+            return None
+        return LiveProcessFeed(
+            self._agent,
+            self._clock,
+            codec=self._codec,
+            channel_name=SYSMON.name,
+            baseline=baseline,
+            target=target,
+        )
 
     def export_to(self, folder: Path) -> None:
         budget = Budget(self._clock, STOP_BUDGET_S)
@@ -478,11 +509,8 @@ class EventLogCollector:
         if channel.guest_encoding == "utf-8":
             script = POWERSHELL_EXPORT.format(channel=channel.name, after=baseline)
             return self._agent.execute(powershell_command(script), timeout)
-        query = f"*[System[EventRecordID > {baseline}]]"
-        command = f'{WEVTUTIL} query-events "{channel.name}" /e:Events /format:xml /query:"{query}"'
-        return (
-            self._agent.execute(command, timeout).decode(self._codec or "ascii", "replace").encode()
-        )
+        command = wevtutil_export_command(channel.name, f"*[System[EventRecordID > {baseline}]]")
+        return ansi_to_utf8(self._agent.execute(command, timeout), self._codec)
 
     def _write(self, folder: Path, channel: Channel, raw: bytes) -> None:
         document = events_document(raw)
@@ -505,17 +533,109 @@ class EventLogCollector:
         )
 
 
+class LiveProcessFeed:
+    """Appends Sysmon's new process creations and terminations to a file the live view tails.
+
+    The file is a never-closed `<Events>` document: the reader tolerates a truncated one, and
+    appending whole elements keeps it from ever seeing half an event. The final export stays the
+    source of truth, so a failed poll is only logged; the next one picks up from the same mark.
+    """
+
+    def __init__(  # noqa: PLR0913 - one value each of what a poll needs
+        self,
+        agent: Agent,
+        clock: Clock,
+        *,
+        codec: str | None,
+        channel_name: str,
+        baseline: int,
+        target: Path,
+    ):
+        self._agent = agent
+        self._clock = clock
+        self._codec = codec
+        self._channel_name = channel_name
+        self._mark = baseline
+        self._target = target
+        self._header_written = False
+        self._stopping = threading.Event()
+        self._thread: threading.Thread | None = None
+
+    def poll_once(self) -> None:
+        with logged_failure("polling the live process events"):
+            records = self._new_records()
+            self._append(records)
+
+    def start(self) -> None:
+        self._thread = threading.Thread(target=self._poll_until_stopped, daemon=True)
+        self._thread.start()
+
+    def stop(self) -> None:
+        self._stopping.set()
+        if self._thread is None:
+            return
+        self._thread.join(LIVE_STOP_JOIN_S)
+        if self._thread.is_alive():
+            log.warning("the live process poll did not stop within %d s", LIVE_STOP_JOIN_S)
+
+    def is_running(self) -> bool:
+        return self._thread is not None and self._thread.is_alive()
+
+    def _poll_until_stopped(self) -> None:
+        while not self._stopping.is_set():
+            self.poll_once()
+            self._clock.sleep(LIVE_POLL_S)
+
+    def _new_records(self) -> list[tuple[int, bytes]]:
+        query = f"*[System[{PROCESS_EVENTS} and EventRecordID > {self._mark}]]"
+        command = wevtutil_export_command(self._channel_name, query)
+        answer = ansi_to_utf8(self._agent.execute(command, LIVE_POLL_TIMEOUT_S), self._codec)
+        document = events_document(answer)
+        if document is None:
+            raise AgentAnswerError("the guest did not return an Events document")
+        records = []
+        for event in EVENT.findall(document):
+            record_id = NEWEST_RECORD_ID.search(event)
+            if record_id and int(record_id.group(1)) > self._mark:
+                records.append((int(record_id.group(1)), event))
+        return sorted(records)
+
+    def _append(self, records: list[tuple[int, bytes]]) -> None:
+        batch = b"".join(event + b"\n" for _, event in records)
+        if not self._header_written:
+            self._target.parent.mkdir(parents=True, exist_ok=True)
+            batch = LIVE_FEED_HEADER + batch
+        if not batch:
+            return
+        with self._target.open("wb" if not self._header_written else "ab") as feed:
+            feed.write(batch)
+            feed.flush()
+        self._header_written = True
+        if records:
+            self._mark = records[-1][0]
+
+
 class EventLogs(Auxiliary):
     collector: EventLogCollector | None = None
+    feed: LiveProcessFeed | None = None
 
     def start(self) -> None:
         with logged_failure("starting the event log export"):
             self.collector = EventLogCollector(GuestAgent(self.machine.ip), SystemClock(), CHANNELS)
             self.collector.start()
+            self.feed = self.collector.live_process_feed(self._analysis_folder() / LIVE_FEED_FILE)
+            if self.feed:
+                self.feed.start()
 
     def stop(self) -> None:
+        if self.feed:
+            with logged_failure("stopping the live process poll"):
+                self.feed.stop()
         if self.collector is None:
             return
-        analysis_folder = Path(CUCKOO_ROOT) / "storage" / "analyses" / str(self.task.id)
+        analysis_folder = self._analysis_folder()
         with logged_failure("the event log export"):
             self.collector.export_to(analysis_folder)
+
+    def _analysis_folder(self) -> Path:
+        return Path(CUCKOO_ROOT) / "storage" / "analyses" / str(self.task.id)
