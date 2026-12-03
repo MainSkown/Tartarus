@@ -23,7 +23,7 @@ Order: F1, then F2. Both land as two commits, test first. After F2, rebuild the 
 
 ## Recorded, not fixed (go into `docs/security.md`)
 
-- **`cape` stayed `privileged: true` at v1.0.0**, because libvirt could not set the bridge port flag `isolated` (sysfs is read-only in Docker). Closed afterwards: the qemu hook sets the flag and the container runs with a fixed capability list (see the [2026-11-12 review](../security-audit-2026-11-12.md)).
+- **`cape` stayed `privileged: true` at v1.0.0**, because libvirt could not set the bridge port flag `isolated` (sysfs is read-only in Docker). Closed afterwards: the qemu hook sets the flag and the container runs with a fixed capability list (see the [2026-11-12 review](security-audit-2026-11-12.md)).
 - **`diskcache` advisory.** No upstream fix; a transitive dependency of pySigma, its cache holds ATT&CK data and hostile input cannot reach it.
 - **CAPE and Django advisories** at the pinned CAPE commit: a bump of `CAPE_REF` risks the analyzer patches, so it waits for a release that can be proven on a real guest.
 - **Plain HTTP on 127.0.0.1.** A local tool; TLS is not offered.

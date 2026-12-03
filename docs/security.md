@@ -33,7 +33,7 @@ and the dependencies. Their reports are kept in [the history](history/m11-notes/
 checked against the running stack where they claimed an exploit; one claim was refuted (OpenSearch is not reachable from a guest) and one was
 found to be worse than reported (guest-to-guest through the gateway worked in both directions).
 
-After the release, the [2026-11-12 hardening review](security-audit-2026-11-12.md) looked at the cape container's privileges and packaging; its
+After the release, the [2026-11-12 hardening review](history/security-audit-2026-11-12.md) looked at the cape container's privileges and packaging; its
 seven findings and what was done about each are recorded there.
 
 The security-critical code has had these automated reviews and real-stack proofs (`verify-isolation`, `verify-cape-hardening`, `e2e`), and no

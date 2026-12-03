@@ -1,7 +1,7 @@
 # Security hardening review — isolation posture
 
 Date: 2026-11-12. This is the independent review named as pending in
-[docs/security.md](security.md#the-v1-review). It is an internal review of Tartarus's own isolation
+[docs/security.md](../security.md#the-v1-review). It is an internal review of Tartarus's own isolation
 code, run to drive the v1.1 hardening work; every item below is a configuration or packaging weakness
 in this repository with a concrete fix.
 
@@ -24,10 +24,10 @@ backend's HTTP boundary.
 
 ### 1. High — the `cape` container's privilege posture makes the container the trust boundary, not the `cape` user
 
-- The container runs `privileged: true` ([docker-compose.yml:141](../docker-compose.yml#L141)) with
+- The container runs `privileged: true` ([docker-compose.yml:141](../../docker-compose.yml#L141)) with
   the full capability set and no seccomp/LSM confinement, and the in-container libvirt socket has no
-  authentication (`auth_unix_rw = "none"`, [cape/templates/libvirtd.conf](../cape/templates/libvirtd.conf)),
-  with `cape` in the `libvirt` group ([cape/Dockerfile:122](../cape/Dockerfile#L122)).
+  authentication (`auth_unix_rw = "none"`, [cape/templates/libvirtd.conf](../../cape/templates/libvirtd.conf)),
+  with `cape` in the `libvirt` group ([cape/Dockerfile:122](../../cape/Dockerfile#L122)).
 - libvirtd runs as root, so any principal that can reach the socket can ask it to act on host-visible
   resources (define a domain against a host block device, manage storage pools on arbitrary host
   paths). The `cape` user is the one that parses hostile input — the ResultServer on port 2042
@@ -54,7 +54,7 @@ backend's HTTP boundary.
 
 - The image ships QEMU 9.2.2 (built from CAPE's `kvm-qemu.sh`), so it does not receive distribution
   security fixes for the device models a guest drives.
-- `security_driver = "none"` ([cape/libvirt/qemu.conf](../cape/libvirt/qemu.conf)) plus the privileged
+- `security_driver = "none"` ([cape/libvirt/qemu.conf](../../cape/libvirt/qemu.conf)) plus the privileged
   container means a hypothetical device-model flaw would be reached with no AppArmor/SELinux
   confinement and no Docker seccomp around QEMU.
 - Mitigating factors already present: QEMU's own seccomp sandbox is linked in, the device set is small
@@ -71,7 +71,7 @@ backend's HTTP boundary.
 - `libvirt-qemu` is in gid 107 (`kvm` in the image); the host device gids differ today, but the class
   of problem is the same — image service-user gids are not reserved against host collisions the way
   `pcap` already is (`groupmod --gid 64010 pcap`).
-- [scripts/verify-cape-hardening.sh](../scripts/verify-cape-hardening.sh) checks only block devices
+- [scripts/verify-cape-hardening.sh](../../scripts/verify-cape-hardening.sh) checks only block devices
   and only the `cape` user, so the audio collision is not caught by the existing gate.
 - **Verified:** as the `cape` user, `open()` succeeds on `/dev/snd/controlC0` and `/dev/snd/pcmC1D0c`
   (and on `/dev/dri/renderD128`, `/dev/nvidiactl`, `/dev/fuse`); `/dev/kmsg` is refused (EPERM). This
@@ -97,7 +97,7 @@ backend's HTTP boundary.
 ### 5. Low–Medium — the `internet` route does not block the host's own public address
 
 - The blocked set is the reserved private ranges plus the networks observed at start
-  ([cape/guest_engine/firewall.py:33](../cape/guest_engine/firewall.py#L33) and `networks_behind`).
+  ([cape/guest_engine/firewall.py:33](../../cape/guest_engine/firewall.py#L33) and `networks_behind`).
   A host public IPv4 is not in that set, so a guest on the `internet` route could reach host services
   bound to `0.0.0.0` via the host's public address, and on some home networks the router's WAN
   address and admin page.
@@ -111,7 +111,7 @@ backend's HTTP boundary.
 ### 6. Low — Tartarus does not own the default-deny for forwarded guest traffic
 
 - The inet `forward` chain is `policy accept`
-  ([cape/guest_engine/firewall.py:168](../cape/guest_engine/firewall.py#L168)); forwarded traffic from
+  ([cape/guest_engine/firewall.py:168](../../cape/guest_engine/firewall.py#L168)); forwarded traffic from
   an unexpected source address is stopped by libvirt's own iptables chains rather than by the Tartarus
   table. The inet `input` chain accepts every port on the gateway, not only ResultServer, INetSim and
   DHCP.
@@ -123,13 +123,13 @@ backend's HTTP boundary.
 
 ### 7. Low — clone firmware handling (revert path is sound; clone path needs confirmation)
 
-- The clean snapshot covers disk and memory ([guest/steps/snapshot](../guest/steps/snapshot)).
+- The clean snapshot covers disk and memory ([guest/steps/snapshot](../../guest/steps/snapshot)).
 - **Verified — revert restores NVRAM.** Writing a UEFI variable inside a throwaway clone changed its
   `VARS.fd` on disk; after `snapshot-revert … tartarus-clean` the file returned to the clean hash and
   the variable read back at its default. So the libvirt internal snapshot does capture and restore
   NVRAM on revert on this libvirt/QEMU — the "firmware is outside the revert" concern does **not**
   apply to the revert path.
-- **Open — clone path.** `guest/steps/copy` ([guest/steps/copy](../guest/steps/copy)) copies the
+- **Open — clone path.** `guest/steps/copy` ([guest/steps/copy](../../guest/steps/copy)) copies the
   source's current on-disk `VARS.fd`, so firmware variables present on the source at clone time would
   carry into the clone's first boot. This was not exercised (it would require dirtying the real `win`
   guest's firmware).
@@ -152,7 +152,7 @@ Verified against the running stack (or by read where noted); no change needed.
 - **Guest domain.** No host channel beyond the NIC and loopback-bound VNC; no virtio-serial, guest
   agent, shared folders, USB redirection, clipboard or SPICE.
 - **Desktop tunnel.** Clipboard disabled at guacd; browser→guacd opcodes allow-listed
-  ([backend/app/desktop/tunnel.py](../backend/app/desktop/tunnel.py)).
+  ([backend/app/desktop/tunnel.py](../../backend/app/desktop/tunnel.py)).
 - **Backend HTTP boundary** (through the published `127.0.0.1:8080` nginx):
   - Download endpoints (artifact / screenshot / job / ioc): encoded `..%2f…` returned 404 and raw
     `../` forms normalised to the SPA index — no file disclosure on any route tried.
@@ -168,9 +168,9 @@ Verified against the running stack (or by read where noted); no change needed.
 - **CAPE database role.** The `cape` Postgres role is non-superuser, sees only its own `cape` database
   (17 tables), and sees zero tables when pointed at the `tartarus` or `postgres` databases.
 - **Event-log export.** Size caps, deadlines, no redirects
-  ([cape/auxiliary/event_logs.py](../cape/auxiliary/event_logs.py)).
+  ([cape/auxiliary/event_logs.py](../../cape/auxiliary/event_logs.py)).
 - **Zip submission backend.** Members are listed and the password checked without extraction
-  ([backend/app/samples/archive.py](../backend/app/samples/archive.py)).
+  ([backend/app/samples/archive.py](../../backend/app/samples/archive.py)).
 - **Artifact downloads.** Confined to the analysis directory (`is_relative_to`), served as
   password-protected (`infected`) zips.
 - **Browser boundary.** nginx and backend origin guards hold; no `v-html` sink in the frontend.
