@@ -143,7 +143,7 @@ case $1 in
 esac
 STUB
     cat >"$WORLD/bin/cp" <<'STUB'
-#!/bin/sh
+#!/usr/bin/env bash
 echo "cp $*" >>"$STUB_LOG"
 [ -e "$STUB_DIR/cp-fails" ] && { echo "cp: boom" >&2; exit 1; }
 [ -e "$STUB_DIR/cp-corrupts" ] && { /usr/bin/cp "$@" && echo x >>"${@: -1}"; exit $?; }
