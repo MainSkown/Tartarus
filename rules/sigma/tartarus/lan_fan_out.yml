@@ -7,12 +7,14 @@ description: >-
     Tartarus derives the event (the host count, the service count and the window are in the ingest,
     app/ingest/lan_derived.py), so this rule fires on every such event and holds no threshold of
     its own.
+    The only technique is the scan (T1046): contacting a host is not a login to a remote service.
 author: Tartarus
 date: 2026-11-23
+modified: 2026-12-02
 tags:
     - attack.lateral-movement
-    - attack.t1021
-    - attack.t1210
+    - attack.discovery
+    - attack.t1046
 logsource:
     category: lan_fan_out
     product: windows

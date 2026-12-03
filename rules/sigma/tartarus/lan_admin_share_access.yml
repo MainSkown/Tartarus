@@ -1,12 +1,13 @@
-title: Administrative Share Of A Fake LAN Host Accessed
+title: Administrative Disk Share Of A Fake LAN Host Accessed
 id: c3c54cee-48ae-46d0-8e5b-7577b96d4dc4
 status: experimental
 description: >-
-    The sample connected to ADMIN$, C$ or IPC$ on a host of the fake local network. These shares
-    are how tools such as PsExec reach a machine they hold credentials for. IPC$ is also what any
-    SMB session opens first, so on its own it is weaker evidence than ADMIN$ or C$.
+    The sample connected to ADMIN$ or C$ on a host of the fake local network. These shares are how
+    tools such as PsExec reach a machine they hold credentials for. IPC$ is left out: share listings
+    and the anonymous SMBv1 sessions of an MS17-010 attack open it too, without using an account.
 author: Tartarus
 date: 2026-11-23
+modified: 2026-12-02
 tags:
     - attack.lateral-movement
     - attack.t1021.002
@@ -18,7 +19,6 @@ detection:
         Share:
             - 'ADMIN$'
             - 'C$'
-            - 'IPC$'
     condition: selection
 falsepositives:
     - A sample that lists the shares of a host before it chooses one.

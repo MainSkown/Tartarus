@@ -1,0 +1,23 @@
+title: Login To A Fake LAN Host Over RDP Succeeded
+id: 34b70c35-df93-4142-bda3-fc3c1d097075
+status: experimental
+description: >-
+    The sample logged in to a host of the fake local network over RDP.
+    The password was the one of an account on that host. The fake host still answers with a logon
+    failure, so no desktop is ever offered.
+author: Tartarus
+date: 2026-12-02
+tags:
+    - attack.lateral-movement
+    - attack.t1021.001
+logsource:
+    category: lan_authentication
+    product: windows
+detection:
+    selection:
+        LanService: rdp
+        Outcome: success
+    condition: selection
+falsepositives:
+    - A password checker that tests credentials over RDP without opening a session.
+level: medium

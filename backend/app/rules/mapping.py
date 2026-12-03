@@ -82,6 +82,7 @@ FIELD_MAPS: dict[str, Mapping[str, str]] = {
         "User": "user.name",
         "Domain": "user.domain",
         "Mechanism": "tartarus.lan.mechanism",
+        "Outcome": "event.outcome",
     },
     "lan_share_access": {**_LAN_SHARE, "RequestName": "tartarus.lan.request"},
     "lan_file_write": _LAN_SHARE,

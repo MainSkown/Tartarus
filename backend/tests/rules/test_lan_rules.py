@@ -55,35 +55,63 @@ LAN_RULES = {
         "ee02f7ee-579c-4de0-bda9-fdcb238a0c23",
         "network_connection",
         "informational",
-        ("T1021.002",),
+        (),
         ("Lateral Movement",),
     ),
     "lan_connect_rdp": Expected(
         "8c668a2f-914f-4182-9fd0-39308059076e",
         "network_connection",
         "low",
-        ("T1021.001",),
+        (),
         ("Lateral Movement",),
     ),
     "lan_connect_winrm": Expected(
         "2cf024f1-e282-49a1-99b0-b0ec6c3e8666",
         "network_connection",
         "low",
-        ("T1021.006",),
+        (),
         ("Lateral Movement",),
     ),
     "lan_connect_ssh": Expected(
         "5c9289b6-7343-4c39-aba8-165456dbba4e",
         "network_connection",
         "low",
-        ("T1021.004",),
+        (),
         ("Lateral Movement",),
     ),
     "lan_connect_mssql": Expected(
         "7a2d5e44-c221-4c17-96a0-601539dc24d7",
         "network_connection",
         "low",
-        ("T1210",),
+        (),
+        ("Lateral Movement",),
+    ),
+    "lan_login_smb": Expected(
+        "4fa0a981-642d-43b1-a5bf-e34d1828d148",
+        "lan_authentication",
+        "medium",
+        ("T1021.002",),
+        ("Lateral Movement",),
+    ),
+    "lan_login_rdp": Expected(
+        "34b70c35-df93-4142-bda3-fc3c1d097075",
+        "lan_authentication",
+        "medium",
+        ("T1021.001",),
+        ("Lateral Movement",),
+    ),
+    "lan_login_winrm": Expected(
+        "908edf66-9d82-4bb4-9ff6-20f163ba0cbe",
+        "lan_authentication",
+        "medium",
+        ("T1021.006",),
+        ("Lateral Movement",),
+    ),
+    "lan_login_ssh": Expected(
+        "71d35390-c10f-43a6-90ae-d38bf4e52c00",
+        "lan_authentication",
+        "medium",
+        ("T1021.004",),
         ("Lateral Movement",),
     ),
     "lan_admin_share_access": Expected(
@@ -104,14 +132,14 @@ LAN_RULES = {
         "b67fe089-b2ca-4d5b-81e2-4112a6d3da97",
         "lan_service_request",
         "high",
-        ("T1569.002", "T1021.002"),
-        ("Execution", "Lateral Movement"),
+        ("T1569.002", "T1543.003", "T1021.002"),
+        ("Execution", "Persistence", "Privilege Escalation", "Lateral Movement"),
     ),
     "lan_credential_spray": Expected(
         "8380aee6-4387-4b5c-b91a-d0bed3b7ec7f",
         "lan_credential_spray",
         "high",
-        ("T1110.003",),
+        ("T1110",),
         ("Credential Access",),
     ),
     "lan_sweep": Expected(
@@ -125,22 +153,22 @@ LAN_RULES = {
         "ac57ee12-015f-42e6-a2a8-aea144679062",
         "lan_fan_out",
         "medium",
-        ("T1021", "T1210"),
-        ("Lateral Movement",),
+        ("T1046",),
+        ("Lateral Movement", "Discovery"),
     ),
     "lan_ms17_010_check": Expected(
         "0b7f2f0e-5a39-4b1e-9a51-3f1f6a7d2c11",
         "lan_service_request",
         "medium",
-        ("T1210",),
-        ("Lateral Movement",),
+        ("T1046",),
+        ("Discovery",),
     ),
     "lan_doublepulsar_probe": Expected(
         "6d2c9a47-1e0b-4f6a-8d33-9b4a5c7e8f20",
         "lan_service_request",
         "high",
-        ("T1210",),
-        ("Lateral Movement",),
+        ("T1046",),
+        ("Discovery",),
     ),
     "lan_ms17_010_exploit": Expected(
         "a41d8c63-72f5-4c0e-b9d4-1e6f3a2b7d85",
@@ -157,7 +185,16 @@ CONNECTION_PORTS = {
     "lan_connect_ssh": [22],
     "lan_connect_mssql": [1433],
 }
+LOGIN_SERVICES = {
+    "lan_login_smb": ("smb", 445),
+    "lan_login_rdp": ("rdp", 3389),
+    "lan_login_winrm": ("winrm", 5985),
+    "lan_login_ssh": ("ssh", 22),
+}
 DERIVED = {"lan_sweep", "lan_fan_out", "lan_credential_spray"}
+# Rules that see contacts only: tagged Lateral Movement, with no technique of that tactic, because
+# every Remote Services technique takes a login.
+CONTACT_ONLY = {*CONNECTION_PORTS, "lan_fan_out"}
 
 
 @pytest.fixture(scope="module")
@@ -347,7 +384,7 @@ def test_a_connection_without_the_feature_raises_nothing(
 # --- the share, the file and the service (the daemon's log) -------------------------------------
 
 
-@pytest.mark.parametrize("share", ["ADMIN$", "C$", "IPC$", "admin$"])
+@pytest.mark.parametrize("share", ["ADMIN$", "C$", "admin$"])
 def test_a_tree_connect_to_an_administrative_share_raises_the_admin_share_rule(
     rules: dict[str, Rule], tmp_path: Path, share: str
 ) -> None:
@@ -356,7 +393,7 @@ def test_a_tree_connect_to_an_administrative_share_raises_the_admin_share_rule(
     assert fired(rules, events) == {"lan_admin_share_access"}
 
 
-@pytest.mark.parametrize("share", ["Public", "Finance", "ADMIN", "ADMIN$$"])
+@pytest.mark.parametrize("share", ["IPC$", "Public", "Finance", "ADMIN", "ADMIN$$"])
 def test_a_share_that_is_not_administrative_raises_nothing(
     rules: dict[str, Rule], tmp_path: Path, share: str
 ) -> None:
@@ -424,6 +461,38 @@ def test_another_service_request_raises_nothing(
     rules: dict[str, Rule], tmp_path: Path, name: str
 ) -> None:
     events = events_of(tmp_path, log=[service_request(name=name)])
+
+    assert fired(rules, events) == set()
+
+
+# --- logins on a fake host (lan_authentication) -------------------------------------------------
+
+
+@pytest.mark.parametrize("stem", LOGIN_SERVICES)
+def test_a_successful_login_raises_the_login_rule_of_its_service_only(
+    rules: dict[str, Rule], tmp_path: Path, stem: str
+) -> None:
+    service, port = LOGIN_SERVICES[stem]
+
+    events = events_of(tmp_path, log=[login(service=service, port=port, success=True)])
+
+    assert fired(rules, events) == {stem}
+
+
+@pytest.mark.parametrize("stem", LOGIN_SERVICES)
+def test_a_failed_login_raises_nothing(rules: dict[str, Rule], tmp_path: Path, stem: str) -> None:
+    service, port = LOGIN_SERVICES[stem]
+
+    events = events_of(tmp_path, log=[login(service=service, port=port, success=False)])
+
+    assert fired(rules, events) == set()
+
+
+@pytest.mark.parametrize(("service", "port"), [("mssql", 1433), ("ldap", 389)])
+def test_a_successful_login_on_a_service_with_no_remote_services_technique_raises_nothing(
+    rules: dict[str, Rule], tmp_path: Path, service: str, port: int
+) -> None:
+    events = events_of(tmp_path, log=[login(service=service, port=port, success=True)])
 
     assert fired(rules, events) == set()
 
@@ -565,4 +634,5 @@ def test_each_tactic_a_lan_rule_tags_has_one_of_its_techniques_in_the_matrix(
 
     names_in_matrix = {tactic.name for tactic in matrix.tactics}
 
-    assert set(attack.tactics) <= names_in_matrix
+    without_technique = {"Lateral Movement"} if stem in CONTACT_ONLY else set()
+    assert set(attack.tactics) - names_in_matrix == without_technique

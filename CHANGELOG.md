@@ -17,11 +17,12 @@ milestone was built is in [docs/history](docs/history/README.md).
   [adding a preset](docs/contributing/adding-a-lan-preset.md).
 - Lateral movement in the results: a **FAKE LAN HOST** badge and filter in the Network tab, a Lateral movement section
   in the Summary and in the HTML and PDF reports, `summary.lan` in the analysis summary, derived sweep, fan-out and
-  credential-spray events, and eleven Sigma rules tagged to ATT&CK (T1021, T1210, T1570, T1569.002, T1110.003 and T1046).
+  credential-spray events, and Sigma rules tagged to ATT&CK (T1021 for successful remote logins and admin shares,
+  T1570, T1569.002, T1543.003, T1110 and T1046); a connection alone carries the Lateral Movement tactic and no technique.
 - A **Legacy office** preset whose hosts look open to MS17-010: they speak enough SMBv1 to be checked and attacked,
   never report that the exploit worked, and run nothing. The vulnerability check, the DoublePulsar probe and the
-  exploit attempt are events with three Sigma rules (T1210), a line in the Lateral movement section and the exported
-  report.
+  exploit attempt are events with three Sigma rules (T1046 for the check and the probe, T1210 for the exploit), a line
+  in the Lateral movement section and the exported report.
 - Each fake host has its own MAC address: a network interface of its own on the guest bridge, from the block of a real
   vendor that suits its role, instead of the bridge's MAC for all. A preset host may set `mac`. The guest firewall's
   input and forward chains and its notrack and TTL tables cover the hosts' interfaces (`tt-fh*`), and nothing that

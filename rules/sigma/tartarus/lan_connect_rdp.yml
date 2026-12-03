@@ -4,12 +4,14 @@ status: experimental
 description: >-
     A process that is not a system one connected to a host of the fake local network on port 3389
     (RDP: an interactive session on the other machine). The host is simulated, so the connection reached nothing real. A flow that
-    no process can be named for is not matched, because the capture does not say who made it.
+    no process can be named for is not matched, because the capture does not say who made it. The rule names
+    no ATT&CK technique: a connection is not a login. The RDP technique is on the rule for a successful
+    login.
 author: Tartarus
 date: 2026-11-23
+modified: 2026-12-02
 tags:
     - attack.lateral-movement
-    - attack.t1021.001
 logsource:
     category: network_connection
     product: windows

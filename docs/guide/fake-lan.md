@@ -97,8 +97,8 @@ Everything the sample and the fake hosts send each other is saved as `capture.pc
 Worms such as WannaCry spread over SMBv1. The **Legacy office** hosts speak enough of it to be attacked;
 the hosts of the other presets refuse SMBv1.
 
-A legacy host goes through these steps, and each one is an event, a Sigma alert (T1210) and a line under
-**ATTACKS SEEN** in the Summary:
+A legacy host goes through these steps, and each one is an event, a Sigma alert (T1046 for the check and the
+probe, T1210 for the exploit) and a line under **ATTACKS SEEN** in the Summary:
 
 | Step | What the sample does | What the host answers |
 |---|---|---|
@@ -139,10 +139,12 @@ a sample sent.
 - **Events.** Login attempts, share accesses, file writes and service requests appear in the **network**
   lane. Sweeps and fan-outs (one process reaching many hosts) and credential spraying (one user name tried
   on many hosts) appear as events of their own.
-- **Sigma alerts and ATT&CK.** Fourteen rules in `rules/sigma/tartarus/` tag these events with their
-  techniques: connections to SMB, RDP, WinRM, SSH and MSSQL (T1021 and T1210), access to an admin share,
-  an executable written to one (T1570), a service created over SMB (T1569.002), the three MS17-010 steps (T1210), credential spraying
-  (T1110.003), sweeps (T1046) and fan-outs. The techniques show in the ATT&CK matrix.
+- **Sigma alerts and ATT&CK.** Eighteen rules in `rules/sigma/tartarus/` tag these events. A successful login over
+  SMB, RDP, WinRM or SSH is the matching Remote Services technique (T1021.001, .002, .004, .006); the fake SSH accepts
+  any password, and SMBv1 logins are not recorded. A connection alone is tagged Lateral Movement with no technique.
+  The others: access to `ADMIN$` or `C$` (T1021.002), an executable written there (T1570), a service created over SMB
+  (T1569.002, T1543.003), the MS17-010 check and DoublePulsar probe (T1046) and the exploit (T1210), credential
+  spraying (T1110), sweeps and fan-outs (T1046). Only alerts with a technique show in the ATT&CK matrix.
 - **Exported report.** The HTML and PDF reports have a **Lateral movement** section, with the same
   information as the Summary.
 

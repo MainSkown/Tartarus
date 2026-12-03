@@ -6,9 +6,10 @@ description: >-
     (an SMBv1 TRANS2 SESSION_SETUP). WannaCry and others use it to deliver their payload.
 author: Tartarus
 date: 2026-11-30
+modified: 2026-12-02
 tags:
-    - attack.lateral-movement
-    - attack.t1210
+    - attack.discovery
+    - attack.t1046
 logsource:
     category: lan_service_request
     product: windows

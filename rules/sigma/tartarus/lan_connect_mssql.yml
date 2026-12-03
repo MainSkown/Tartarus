@@ -4,12 +4,13 @@ status: experimental
 description: >-
     A process that is not a system one connected to a host of the fake local network on port 1433
     (MSSQL: a SQL Server instance, a common target for exploitation of a remote service). The host is simulated, so the connection reached nothing real. A flow that
-    no process can be named for is not matched, because the capture does not say who made it.
+    no process can be named for is not matched, because the capture does not say who made it. The rule names
+    no ATT&CK technique: a connection alone exploits nothing.
 author: Tartarus
 date: 2026-11-23
+modified: 2026-12-02
 tags:
     - attack.lateral-movement
-    - attack.t1210
 logsource:
     category: network_connection
     product: windows

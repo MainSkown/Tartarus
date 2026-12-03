@@ -666,7 +666,7 @@ is in `app/rules/mapping.py`; a name a category does not list is not mapped ther
 | Category | Sigma field names |
 |---|---|
 | `network_connection` | the Sysmon names above, and `LanSimulated` (`tartarus.lan.simulated`), `LanHost` (`tartarus.lan.host`): every connection to a fake host carries them, whether the pcap, Sysmon or capemon saw it (`EventFactory` flags them in one place); a Sysmon and a capemon event of one connection share a process entity id, so the rule raises one alert for both |
-| `lan_authentication` | `User` (`user.name`), `Domain` (`user.domain`), `Mechanism` (`tartarus.lan.mechanism`), and the common ones below |
+| `lan_authentication` | `User` (`user.name`), `Domain` (`user.domain`), `Mechanism` (`tartarus.lan.mechanism`), `Outcome` (`event.outcome`: `success` or `failure`), and the common ones below |
 | `lan_share_access` | `Share` (`tartarus.lan.share`), `Path` (`file.path`, share-relative), `RequestName` (`tartarus.lan.request`, the operation), and the common ones |
 | `lan_file_write` | `Share`, `Path`, and the common ones (its own category: a `share-access` write to the same file would match a rule meant for the stored copy) |
 | `lan_service_request` | `RequestName` (`tartarus.lan.request`), `Detail` (`tartarus.lan.detail`), and the common ones |

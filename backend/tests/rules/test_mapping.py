@@ -49,6 +49,7 @@ OWN_LAN_NAMES: dict[str, dict[str, str]] = {
         "User": "user.name",
         "Domain": "user.domain",
         "Mechanism": "tartarus.lan.mechanism",
+        "Outcome": "event.outcome",
     },
     "lan_share_access": {
         "Share": "tartarus.lan.share",
