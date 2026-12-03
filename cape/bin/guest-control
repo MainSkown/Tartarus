@@ -148,6 +148,7 @@ def lan_in_container(engine: GuestEngine, environ: Mapping[str, str]) -> LanSess
         storage=STORAGE_DIRECTORY,
         firewall_command=["python3", "-I", os.path.join(SCRIPT_DIRECTORY, "guest-firewall")],
     )
+
     def log(message: str) -> None:
         control_http.log(SERVICE, message)
 

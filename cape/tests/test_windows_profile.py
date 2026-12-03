@@ -1513,7 +1513,8 @@ class TestQuietDesktopScript:
         assert "[int] $MaxRounds = 4" in text
         loop = text[text.index("for ($round") :]
         assert loop.index("Close-OpenApps") < loop.index("Start-Sleep -Seconds $SettleSeconds")
-        assert loop.index("Start-Sleep -Seconds $SettleSeconds") < loop.index("Get-AppWindowProcess")
+        settle = loop.index("Start-Sleep -Seconds $SettleSeconds")
+        assert settle < loop.index("Get-AppWindowProcess")
         assert "break" in loop
 
     def test_it_reports_what_every_round_closed(self):

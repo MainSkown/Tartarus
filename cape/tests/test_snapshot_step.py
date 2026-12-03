@@ -8,7 +8,7 @@ def _body_after_the_functions() -> str:
     return text[text.index('step "Shutting the guest down"') :]
 
 
-def test_the_guest_idles_before_the_pre_snapshot_steps_so_the_last_thing_that_runs_is_the_quiet_pass():
+def test_the_guest_idles_before_the_pre_snapshot_steps_so_the_quiet_pass_runs_last():
     body = _body_after_the_functions()
     assert body.index('sleep "$IDLE_S"') < body.index("run_pre_snapshot_steps")
 
