@@ -1,7 +1,7 @@
 # Build from the repository root, as the cape image is: docker build -f lan-sim/Dockerfile .
 # The daemon parses hostile network input from a guest under analysis, so the image holds the Python
 # base, the locked dependencies and the daemon, and nothing else (docker-compose.yml confines it further).
-FROM python:3.12-slim@sha256:a0f57064cbdcd6285fa45f51237ab0b35ea8ebaed06a1f5973e89e19dfb86704 AS build
+FROM python:3.15-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e AS build
 
 COPY --from=ghcr.io/astral-sh/uv:0.12@sha256:3af4716e991d6956a41e573eab705d0ee08500cd829ed30293eb8472f372c65a /uv /bin/uv
 
@@ -15,7 +15,7 @@ COPY lan-sim/pyproject.toml lan-sim/uv.lock ./
 RUN uv sync --frozen --no-dev --no-cache
 
 
-FROM python:3.12-slim@sha256:a0f57064cbdcd6285fa45f51237ab0b35ea8ebaed06a1f5973e89e19dfb86704
+FROM python:3.15-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e
 
 # A fixed id: the shared volume's status/ and logs/ directories are made for it by the cape entrypoint.
 RUN groupadd --system --gid 10001 lan-sim \
