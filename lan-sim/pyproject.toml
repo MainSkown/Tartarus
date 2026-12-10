@@ -6,7 +6,7 @@ name = "lan-sim"
 version = "0.1.0"
 requires-python = ">=3.12"
 dependencies = [
-    "asyncssh==2.24.1",
+    "asyncssh==2.24.2",
     "cryptography",
     "impacket==0.13.1",
     "ldap3==2.9.1",
