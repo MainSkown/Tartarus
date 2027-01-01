@@ -72,6 +72,10 @@ class ProcessAttribution:
             if key is not None:
                 self._by_key.setdefault(key, []).append(event)
 
+    def looked_up_names(self) -> set[str]:
+        """The host names the processes of these events asked for, whoever of them it was."""
+        return {name for action, name, *_ in self._by_key if action == DNS_QUERY}
+
     def lookup(self, key: Key) -> Attribution | None:
         events = self._by_key.get(key, [])
         if len({event["process"]["entity_id"] for event in events}) != 1:

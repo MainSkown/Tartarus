@@ -1,0 +1,90 @@
+{
+  "generated_by": "scripts/build-windows-baseline.py",
+  "builds": {
+    "10.0.26200": {
+      "duration_s": 346,
+      "images": [
+        "c:\\program files (x86)\\microsoft\\edge\\application\\msedge.exe",
+        "c:\\program files (x86)\\microsoft\\edgeupdate\\microsoftedgeupdate.exe",
+        "c:\\program files\\windows defender\\msmpeng.exe",
+        "c:\\users\\*\\appdata\\local\\microsoft\\onedrive\\*\\microsoft.sharepoint.exe",
+        "c:\\users\\*\\appdata\\local\\microsoft\\onedrive\\onedrive.exe",
+        "c:\\windows\\system32\\backgroundtaskhost.exe",
+        "c:\\windows\\system32\\svchost.exe",
+        "c:\\windows\\system32\\wermgr.exe",
+        "c:\\windows\\systemapps\\microsoft.windows.startmenuexperiencehost_cw5n1h2txyewy\\startmenuexperiencehost.exe",
+        "system"
+      ],
+      "names": [
+        "config.edge.skype.com",
+        "ctldl.windowsupdate.com",
+        "displaycatalog.mp.microsoft.com",
+        "fs.microsoft.com",
+        "g.live.com",
+        "ipv6.msftconnecttest.com",
+        "login.live.com",
+        "msedge.api.cdp.microsoft.com",
+        "storeedgefd.dsx.mp.microsoft.com",
+        "tas02.sls.update.microsoft.com",
+        "time.windows.com",
+        "watson.events.data.microsoft.com",
+        "wdcp.microsoft.com",
+        "wdcpalt.microsoft.com"
+      ]
+    },
+    "10.0.19041": {
+      "duration_s": 334,
+      "images": [
+        "c:\\program files (x86)\\microsoft\\edgeupdate\\microsoftedgeupdate.exe",
+        "c:\\program files\\windows defender\\msmpeng.exe",
+        "c:\\program files\\windowsapps\\microsoft.microsoftofficehub_*\\localbridge.exe",
+        "c:\\users\\*\\appdata\\local\\microsoft\\onedrive\\onedrive.exe",
+        "c:\\windows\\explorer.exe",
+        "c:\\windows\\system32\\apphostregistrationverifier.exe",
+        "c:\\windows\\system32\\backgroundtaskhost.exe",
+        "c:\\windows\\system32\\devicecensus.exe",
+        "c:\\windows\\system32\\mousocoreworker.exe",
+        "c:\\windows\\system32\\sihclient.exe",
+        "c:\\windows\\system32\\smartscreen.exe",
+        "c:\\windows\\system32\\svchost.exe",
+        "c:\\windows\\system32\\taskhostw.exe",
+        "c:\\windows\\system32\\wermgr.exe",
+        "c:\\windows\\system32\\wwahost.exe",
+        "c:\\windows\\syswow64\\wermgr.exe",
+        "system"
+      ],
+      "names": [
+        "*.microsoftaik.azure.net",
+        "250.255.255.239.in-addr.arpa",
+        "api.msn.com",
+        "arc.msn.com",
+        "cdn.onenote.net",
+        "config.edge.skype.com",
+        "crl3.digicert.com",
+        "crl4.digicert.com",
+        "ctldl.windowsupdate.com",
+        "da.xboxservices.com",
+        "displaycatalog.mp.microsoft.com",
+        "fs.microsoft.com",
+        "g.live.com",
+        "go.microsoft.com",
+        "login.live.com",
+        "maps.windows.com",
+        "msedge.api.cdp.microsoft.com",
+        "nav.smartscreen.microsoft.com",
+        "ocsp.digicert.com",
+        "self.events.data.microsoft.com",
+        "settings-win.data.microsoft.com",
+        "slscr.update.microsoft.com",
+        "storeedgefd.dsx.mp.microsoft.com",
+        "tile-service.weather.microsoft.com",
+        "watson.events.data.microsoft.com",
+        "wdcp.microsoft.com",
+        "wdcpalt.microsoft.com",
+        "www.bing.com",
+        "www.msftconnecttest.com",
+        "www.office.com"
+      ]
+    }
+  }
+}

@@ -58,6 +58,10 @@ milestone was built is in [docs/history](docs/history/README.md).
 
 ### Fixed
 
+- The Network tab, the IOCs and the timeline no longer fill with what Windows sends by itself (updates, telemetry,
+  Defender, OneDrive). Two 5-minute runs of an idle Windows 10 and 11 give a baseline, and a captured connection is left
+  out when Sysmon shows that a Windows program outside the sample's process tree made it to a Windows address. The
+  Summary's hidden-events count includes them. Re-ingest an older analysis to apply it.
 - The timeline of an interactive run no longer starts days before the run. The guest resumes on its snapshot's clock, and
   what Explorer logged in the two seconds before the time was set stretched a 3-minute run to 320 hours. Re-ingest an
   older analysis to correct it.

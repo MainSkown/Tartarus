@@ -1,4 +1,5 @@
 import ipaddress
+from collections import Counter
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
@@ -10,6 +11,7 @@ from app.ingest.clock import epoch_to_datetime
 from app.ingest.ecs import EventFactory, EventShape, SourceRecord
 from app.ingest.protocol import IngestContext
 from app.ingest.reading import mapping_list, section, text_or_none, to_int
+from app.ingest.windows_traffic import WindowsTraffic, read_windows_traffic
 
 SOURCE = "cape-network"
 MODULE = "cape"
@@ -40,13 +42,22 @@ class CapeNetworkNormalizer:
     """Turns `network.dns`, `tcp`, `udp` and `http` into network events.
 
     Time and attribution rules: docs/specs/data-model.md, "CAPE report normalisers (as built)".
+
+    `dropped` counts the records the last `normalise` call left out as Windows' own traffic or the
+    sandbox's (`app.ingest.windows_traffic`), by reason; it is complete once the iterator is
+    exhausted, and belongs to one ingest at a time.
     """
 
     source = SOURCE
 
+    def __init__(self) -> None:
+        self.dropped: Counter[str] = Counter()
+
     def normalise(
         self, report: Mapping[str, Any], context: IngestContext
     ) -> Iterator[dict[str, Any]]:
+        dropped: Counter[str] = Counter()
+        self.dropped = dropped
         candidates = sorted(
             _candidates(section(report, "network"), context), key=lambda c: c.record.timestamp
         )
@@ -54,8 +65,26 @@ class CapeNetworkNormalizer:
         factory = EventFactory(
             context, source=SOURCE, source_file=DEFAULT_SOURCE_FILE, module=MODULE
         )
+        windows = (
+            read_windows_traffic(report, context, attribution.looked_up_names())
+            if candidates
+            else None
+        )
         for candidate in candidates:
+            if windows and (reason := _reason_to_drop(candidate, windows)):
+                dropped[reason] += 1
+                continue
             yield _build(factory, candidate, attribution)
+
+
+def _reason_to_drop(candidate: _Candidate, windows: WindowsTraffic) -> str | None:
+    if candidate.shape is FLOW:
+        transport = candidate.sections["network"]["transport"]
+        return windows.reason_to_drop_flow(transport, candidate.record.raw)
+    if candidate.shape is DNS_QUERY:
+        return windows.reason_to_drop_name(candidate.sections["dns"]["question"]["name"])
+    host = candidate.sections.get("destination", {}).get("domain")
+    return windows.reason_to_drop_name(host) if host else None
 
 
 def _build(

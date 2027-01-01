@@ -238,8 +238,12 @@ def _defender_verdict(
 
 
 def _hidden_events(normalizers: Iterable[Normalizer]) -> dict[str, int]:
-    sysmon = _first_of(normalizers, SysmonNormalizer)
-    return {} if sysmon is None else dict(sysmon.dropped)
+    hidden: Counter[str] = Counter()
+    if (sysmon := _first_of(normalizers, SysmonNormalizer)) is not None:
+        hidden.update(sysmon.dropped)
+    if (network := _first_of(normalizers, CapeNetworkNormalizer)) is not None:
+        hidden.update(network.dropped)
+    return dict(hidden)
 
 
 def _log_truncated(normalizers: Iterable[Normalizer]) -> bool:
