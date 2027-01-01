@@ -267,7 +267,7 @@
     "work_root": "C:\\ProgramData",
     "shutdown": "acpi",
     "interactive": {
-      "options": "interactive=1,nohuman=yes",
+      "options": "interactive=1,nohuman=yes,background_processes=0",
       "task_fields": {}
     },
     "pre_snapshot": ["remove-ghost-drives", "quiet-desktop"]

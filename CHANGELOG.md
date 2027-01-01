@@ -61,6 +61,8 @@ milestone was built is in [docs/history](docs/history/README.md).
 - The timeline of an interactive run no longer starts days before the run. The guest resumes on its snapshot's clock, and
   what Explorer logged in the two seconds before the time was set stretched a 3-minute run to 320 hours. Re-ingest an
   older analysis to correct it.
+- An interactive run no longer shows a Notepad nobody opened. CAPE starts a hidden one as a decoy, and it was reported as
+  the sample's because an interactive run monitors Explorer, its faked parent. Interactive runs now go without the decoy.
 - A service the sample installs is now part of the analysis. Its processes and connections were dropped as Windows
   background, so a worm that spreads from its service was missing from the process tree and its fake-LAN events named
   no process. The analysis also no longer ends early while only that service is running: once the sample starts a

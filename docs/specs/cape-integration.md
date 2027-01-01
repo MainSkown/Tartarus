@@ -696,6 +696,11 @@ The header dot is the aggregate of every guest's state: green when all are `read
   analysis running until the timeout and injects the monitor into the desktop shell; with
   `nohuman=yes` (passed together) CAPE's mouse mover and dialog closer are switched off, so the
   analyst stays in control.
+- `background_processes=0` (also passed) stops CAPE's `disguise` module from starting its decoy, a hidden
+  `notepad.exe` with Explorer as its faked parent that makes the guest look used. An interactive run monitors
+  Explorer, so the decoy was reported as the sample's: a Notepad nobody opened in the process tree and 11 Sysmon
+  events. Plain analyses keep the decoy; it shows up there only when the sample starts a service, because CAPE then
+  monitors Explorer too.
 - The backend opens a Guacamole VNC connection through `guacd` and tunnels it over
   `WS /ws/analyses/{id}/desktop`. The GUI renders it with `guacamole-common-js`, with keyboard
   and mouse enabled. The same tunnel serves a guest's screen while a build is at a step that shows
@@ -736,7 +741,7 @@ in ntdll lock waits): 7 threads instead of about 20, no window, no taskbar butto
 - **Why not a monitor option:** `zerohook=1` (no hooks except the essential two) lets Notepad open
   with the monitor injected, so the hooks are what stops it, but it also leaves the sample
   unmonitored. No option that keeps the hooks was found (only `zerohook=1` was tried, on one run), so
-  `INTERACTIVE_OPTIONS` stays `interactive=1,nohuman=yes`.
+  the interactive options keep every hook on.
 
 ### The DCOM launcher is not monitored in any analysis
 

@@ -294,7 +294,7 @@ class TestProfileFile:
         assert agent.work_root == "C:\\ProgramData"
         assert agent.finish_dir == "C:\\Windows\\Temp"
         assert agent.shutdown == "acpi"
-        assert agent.interactive.options == "interactive=1,nohuman=yes"
+        assert agent.interactive.options == "interactive=1,nohuman=yes,background_processes=0"
         assert agent.pre_snapshot == ["remove-ghost-drives", "quiet-desktop"]
 
     def test_ready_marker_is_the_done_marker_of_the_names_table(self, profile, names):
