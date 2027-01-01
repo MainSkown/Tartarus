@@ -744,6 +744,55 @@ def test_events_whose_utc_time_does_not_follow_the_clock_step_take_the_log_time(
     assert only(hand_written(tmp_path, xml))["@timestamp"] == "2026-10-18T22:46:10.000Z"
 
 
+SNAPSHOT_TIME = "2026-10-05 08:00:57.988"
+IN_RUN_TIME = "2026-10-18 20:43:50.000"
+
+
+def file_created(record_id: int, time: str) -> str:
+    return event_xml(
+        11,
+        record_id,
+        time,
+        {
+            "UtcTime": time,
+            "ProcessGuid": guid(1),
+            "ProcessId": 500,
+            "Image": BENIGN,
+            "TargetFilename": f"C:\\Users\\Megan\\{record_id}.txt",
+        },
+    )
+
+
+@pytest.mark.parametrize("newest_first", [False, True])
+def test_records_written_on_the_snapshot_clock_are_dropped_and_counted(
+    tmp_path: Path, newest_first: bool
+) -> None:
+    # Seen in analysis 212: the guest resumes at its snapshot's time and CAPE steps the clock two
+    # seconds later. An interactive run monitors Explorer, whose records from those seconds
+    # stretched a 3-minute timeline to 13 days.
+    log = [file_created(1, SNAPSHOT_TIME), file_created(2, IN_RUN_TIME)]
+    root = analysis_with(tmp_path, *(reversed(log) if newest_first else log))
+    normaliser = SysmonNormalizer()
+
+    events = list(normaliser.normalise(report_with(monitored(500, BENIGN)), context_of(root)))
+
+    assert set(by_record(events)) == {2}
+    assert normaliser.dropped["before-the-run"] == 1
+
+
+def test_a_sample_that_sets_the_clock_back_keeps_its_records(tmp_path: Path) -> None:
+    events = hand_written(tmp_path, file_created(1, IN_RUN_TIME), file_created(2, SNAPSHOT_TIME))
+
+    assert set(by_record(events)) == {1, 2}
+
+
+def test_a_log_that_never_reaches_the_analysis_start_is_kept(tmp_path: Path) -> None:
+    """The guest clock could not be calibrated: an early time then says nothing about the run."""
+    events = hand_written(tmp_path, file_created(1, SNAPSHOT_TIME), file_created(2, SNAPSHOT_TIME))
+
+    assert set(by_record(events)) == {1, 2}
+
+
 def test_an_event_without_any_time_takes_the_analysis_start(tmp_path: Path) -> None:
     xml = (
         "<Event xmlns='http://schemas.microsoft.com/win/2004/08/events/event'><System>"

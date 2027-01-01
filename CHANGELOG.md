@@ -58,6 +58,9 @@ milestone was built is in [docs/history](docs/history/README.md).
 
 ### Fixed
 
+- The timeline of an interactive run no longer starts days before the run. The guest resumes on its snapshot's clock, and
+  what Explorer logged in the two seconds before the time was set stretched a 3-minute run to 320 hours. Re-ingest an
+  older analysis to correct it.
 - A service the sample installs is now part of the analysis. Its processes and connections were dropped as Windows
   background, so a worm that spreads from its service was missing from the process tree and its fake-LAN events named
   no process. The analysis also no longer ends early while only that service is running: once the sample starts a

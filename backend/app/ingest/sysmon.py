@@ -41,6 +41,7 @@ EXPORT = ("sysmon", "sysmon.xml")
 SUMMARY_LIMIT = 300
 SYSMON_SERVICE = "sysmon-service"
 UNMAPPED = "unmapped-event"
+BEFORE_THE_RUN = "before-the-run"
 
 
 @dataclass(frozen=True)
@@ -55,8 +56,9 @@ class SysmonNormalizer:
     """The sample's events from the Sysmon export.
 
     `dropped` counts what the last `normalise` call left out, by reason (`cape-tooling`,
-    `windows-background`, `monitor-artefact`, `sysmon-service`, `unmapped-event`); it is complete
-    once the iterator is exhausted, and belongs to one ingest at a time.
+    `windows-background`, `monitor-artefact`, `sysmon-service`, `unmapped-event`,
+    `before-the-run`); it is complete once the iterator is exhausted, and belongs to one ingest at
+    a time.
 
     The live front-end (`app.ingest.live_sysmon`) runs the same code over the file the guest
     appends during the run: `export` names it, `phase` marks the events, and `clock_offset` is
@@ -98,10 +100,15 @@ class SysmonNormalizer:
         ledger = ProcessLedger.read(read_windows_events(path), offset)
         tree = sample_tree_of(sample, ledger, sample_file_name(report), registered_commands(calls))
         noise = NoiseFilter(tree, ledger)
+        screened = list(
+            _screened(read_windows_events(path), noise, offset, context.started_at, dropped)
+        )
         kept = sorted(
-            _screened(read_windows_events(path), noise, offset, context.started_at, dropped),
+            _without_records_before_the_run(screened, context.started_at),
             key=lambda item: (item.moment, item.position),
         )
+        if before_the_run := len(screened) - len(kept):
+            dropped[BEFORE_THE_RUN] = before_the_run
         resolver = ProcessResolver(sample, ledger, context.analysis_id)
         factory = EventFactory(
             context, source=SOURCE, source_file=SOURCE_FILE, module=SOURCE, phase=self._phase
@@ -132,6 +139,33 @@ def _screened(
                 continue
             guest = guest_time(event, fields)
             yield _Kept(position, fallback if guest is None else guest + offset, event, fields)
+
+
+def _without_records_before_the_run(kept: list[_Kept], started_at: datetime) -> list[_Kept]:
+    """Leaves out what the guest logged on its snapshot's clock, before CAPE set the time.
+
+    The time alone is not enough: a sample that sets the clock back also logs early times, but
+    after the run's first record, and a log with no record inside the run has a clock that could
+    not be calibrated. Record ids tell these apart; the file's order does not (the export may be
+    newest first).
+    """
+    first_of_the_run = min(
+        (
+            item.event.record_id
+            for item in kept
+            if item.moment >= started_at and item.event.record_id is not None
+        ),
+        default=None,
+    )
+    if first_of_the_run is None:
+        return kept
+    return [
+        item
+        for item in kept
+        if item.moment >= started_at
+        or item.event.record_id is None
+        or item.event.record_id > first_of_the_run
+    ]
 
 
 def _build(factory: EventFactory, resolver: ProcessResolver, item: _Kept) -> dict[str, Any] | None:

@@ -420,6 +420,10 @@ streaming parse per pass, never the whole log in memory. `event.module: sysmon`,
   capemon monitored no process, the one read off the log (see below). Output is oldest first whatever the file's order (the
   kept events are buffered and sorted); the event id follows the record's position in the file, so a noise rule
   changing does not renumber the survivors.
+- **Before the run.** The guest resumes on its snapshot's clock and CAPE sets the time about two seconds later, so a
+  monitored Explorer's first records are as old as the snapshot (13 days in analysis 212, whose 3-minute timeline
+  spanned 320 hours). A record earlier than the analysis start and logged before the run's first record (by
+  `EventRecordID`) is dropped as `before-the-run`. An early time logged later is kept: the sample set the clock back.
 - **Process identity.** `process.*` comes from the event; `process.entity_id` is built by the same
   `process_fields` as capemon's, from the same `first_seen` start when the pid and image name are one capemon
   monitored, so a Sysmon and a capemon event of one process share an entity id (and `process.start` is then
